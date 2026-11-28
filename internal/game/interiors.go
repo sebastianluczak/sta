@@ -3,6 +3,7 @@ package game
 import (
 	"image"
 	"image/color"
+	"math"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
@@ -409,4 +410,103 @@ func roomKindName(kind drive.RoomKind) string {
 	default:
 		return "Room"
 	}
+}
+
+// drawInteriorMinimap renders the interior layout on a minimap format.
+// It draws the interior bounds, rooms, doors, guards, and loot.
+// The scale parameter controls how many world pixels map to one minimap pixel.
+func drawInteriorMinimap(dst *ebiten.Image, interior *drive.Interior, playerX, playerY float64, scale float64) {
+	if interior == nil {
+		return
+	}
+
+	// Draw rooms
+	for _, room := range interior.Rooms {
+		roomRect := room.Bounds
+		if !roomRect.Empty() {
+			// Convert world coordinates to minimap coordinates
+			x0 := float32(float64(roomRect.Min.X) / scale)
+			y0 := float32(float64(roomRect.Min.Y) / scale)
+			x1 := float32(float64(roomRect.Max.X) / scale)
+			y1 := float32(float64(roomRect.Max.Y) / scale)
+			w := x1 - x0
+			h := y1 - y0
+
+			// Draw room fill (semi-transparent based on alarm state)
+			roomColor := color.RGBA{R: 80, G: 80, B: 100, A: 200} // Blue-ish room
+			if interior.Alarm == drive.AlarmSearching {
+				roomColor = color.RGBA{R: 150, G: 100, B: 80, A: 200} // Orange-ish when searching
+			} else if interior.Alarm == drive.AlarmFullAlert {
+				roomColor = color.RGBA{R: 200, G: 80, B: 80, A: 200} // Red when full alert
+			}
+			vector.FillRect(dst, x0, y0, w, h, roomColor, false)
+
+			// Draw room outline
+			vector.StrokeRect(dst, x0, y0, w, h, 1, color.RGBA{R: 150, G: 150, B: 150, A: 255}, false)
+
+			// Draw loot in this room
+			for i := range room.Loot {
+				loot := &room.Loot[i]
+				lx := float32(float64(loot.Pos.X) / scale)
+				ly := float32(float64(loot.Pos.Y) / scale)
+				// Draw loot as small dots
+				vector.FillCircle(dst, lx, ly, 2, color.RGBA{R: 255, G: 215, B: 0, A: 255}, true)
+			}
+		}
+	}
+
+	// Draw doors
+	for _, room := range interior.Rooms {
+		for _, door := range room.Doors {
+			doorX := float32(float64(door.Bounds.Min.X) / scale)
+			doorY := float32(float64(door.Bounds.Min.Y) / scale)
+			doorW := float32(float64(door.Bounds.Dx()) / scale)
+			doorH := float32(float64(door.Bounds.Dy()) / scale)
+
+			// Draw door as a line
+			doorColor := color.RGBA{R: 100, G: 150, B: 200, A: 255} // Blue door
+			if door.State == drive.DoorLocked {
+				doorColor = color.RGBA{R: 255, G: 100, B: 100, A: 255} // Red if locked
+			}
+
+			if doorW > doorH {
+				// Horizontal door
+				vector.StrokeLine(dst, doorX, doorY+doorH/2, doorX+doorW, doorY+doorH/2, 1.5, doorColor, false)
+			} else {
+				// Vertical door
+				vector.StrokeLine(dst, doorX+doorW/2, doorY, doorX+doorW/2, doorY+doorH, 1.5, doorColor, false)
+			}
+		}
+	}
+
+	// Draw guards
+	for _, guard := range interior.Guards {
+		gx := float32(float64(guard.X) / scale)
+		gy := float32(float64(guard.Y) / scale)
+
+		// Draw guard as a circle with color based on state
+		guardColor := color.RGBA{R: 100, G: 180, B: 100, A: 255} // Green for idle/patrolling
+		if guard.State == drive.GuardAlerted {
+			guardColor = color.RGBA{R: 255, G: 150, B: 50, A: 255} // Orange for alerted
+		} else if guard.State == drive.GuardEngaging {
+			guardColor = color.RGBA{R: 255, G: 50, B: 50, A: 255} // Red for engaging
+		}
+		vector.FillCircle(dst, gx, gy, 3, guardColor, true)
+
+		// Draw guard FOV cone (if visible)
+		if guard.FOV.Range > 0 {
+			// Draw a small arc representing FOV
+			// For MVP, just draw a small line in the facing direction
+			fovLength := float32(guard.FOV.Range / scale)
+			fovAngle := float32(guard.Angle)
+			endX := gx + fovLength*float32(math.Cos(float64(fovAngle)))
+			endY := gy + fovLength*float32(math.Sin(float64(fovAngle)))
+			vector.StrokeLine(dst, gx, gy, endX, endY, 1, guardColor, false)
+		}
+	}
+
+	// Draw player
+	px := float32(float64(playerX) / scale)
+	py := float32(float64(playerY) / scale)
+	vector.FillCircle(dst, px, py, 4, color.RGBA{R: 50, G: 200, B: 255, A: 255}, true)
 }

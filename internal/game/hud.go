@@ -208,6 +208,7 @@ func (h *hud) sunOrMoon(cx, cy, radius float64) {
 }
 
 // minimapCard shows the city around the player, north up, with the traffic as dots. It returns the card's bottom edge.
+// When player is in an interior, shows the interior layout instead.
 func (h *hud) minimapCard() float64 {
 	g := h.g
 	mapH := math.Round(h.h * 0.2)
@@ -216,6 +217,14 @@ func (h *hud) minimapCard() float64 {
 	cardW, cardH := mapW+2*border, mapH+2*border
 	x0, y0 := h.w-h.margin-cardW, h.margin
 	h.panel(rect(x0, y0, cardW, cardH), menuTeal, 1)
+
+	// If player is in an interior, show interior minimap
+	if g.sim.InInterior() {
+		interior := g.sim.CurrentInterior()
+		if interior != nil {
+			return h.drawInteriorMinimapCard(x0, y0, cardW, cardH, interior)
+		}
+	}
 
 	view := g.sim.Viewpoint()
 	cx := int(math.Floor(view.X/minimapScale)) + minimapMargin
@@ -257,6 +266,83 @@ func (h *hud) minimapCard() float64 {
 		h.dst.DrawImage(g.minimapArrow, &arrow)
 	}
 	h.text("N", h.label, x0+cardW/2-h.label/2, y0+border+2*float64(h.u)+h.label*0.3, fade(hudBright, 0.65))
+	return y0 + cardH
+}
+
+// drawInteriorMinimapCard renders the interior map as a minimap card. It returns the card's bottom edge.
+func (h *hud) drawInteriorMinimapCard(x0, y0, cardW, cardH float64, interior *drive.Interior) float64 {
+	border := float64(2 * h.u)
+	left, top := x0+border, y0+border+2*float64(h.u)
+	mapH := cardH - 2*border - 4*float64(h.u)
+	mapW := mapH * minimapViewW / minimapViewH
+	height := mapH - 2*float64(h.u)
+
+	// Create a temporary image for the interior minimap
+	minimapImg := ebiten.NewImage(int(minimapViewW), int(minimapViewH))
+
+	// Scale for interior minimap: interior pixels to minimap pixels
+	// Find the bounds of the entire interior
+	minX, maxX, minY, maxY := 999999.0, -999999.0, 999999.0, -999999.0
+	for _, room := range interior.Rooms {
+		if !room.Bounds.Empty() {
+			if float64(room.Bounds.Min.X) < minX {
+				minX = float64(room.Bounds.Min.X)
+			}
+			if float64(room.Bounds.Max.X) > maxX {
+				maxX = float64(room.Bounds.Max.X)
+			}
+			if float64(room.Bounds.Min.Y) < minY {
+				minY = float64(room.Bounds.Min.Y)
+			}
+			if float64(room.Bounds.Max.Y) > maxY {
+				maxY = float64(room.Bounds.Max.Y)
+			}
+		}
+	}
+
+	// Add padding
+	padding := 20.0
+	minX -= padding
+	maxX += padding
+	minY -= padding
+	maxY += padding
+
+	// Calculate scale to fit interior in the minimap
+	interiorW := maxX - minX
+	interiorH := maxY - minY
+	var scaleX, scaleY float64
+	if interiorW > 0 {
+		scaleX = float64(minimapViewW) / interiorW
+	}
+	if interiorH > 0 {
+		scaleY = float64(minimapViewH) / interiorH
+	}
+	// Use the smaller scale to fit the entire interior
+	scale := scaleX
+	if scaleY < scale {
+		scale = scaleY
+	}
+	if scale <= 0 {
+		scale = 1
+	}
+
+	// Get player position
+	walker := h.g.sim.Walker()
+	playerX := walker.X
+	playerY := walker.Y
+
+	// Draw the interior minimap
+	drawInteriorMinimap(minimapImg, interior, playerX, playerY, 1.0/scale)
+
+	// Draw the minimap image on the HUD
+	opts := ebiten.DrawImageOptions{}
+	opts.GeoM.Scale(mapW/float64(minimapViewW), height/float64(minimapViewH))
+	opts.GeoM.Translate(left, top)
+	h.dst.DrawImage(minimapImg, &opts)
+
+	// Draw compass
+	h.text("INTERIOR", h.label, x0+cardW/2-h.label*2, y0+border+2*float64(h.u)+h.label*0.3, fade(hudBright, 0.65))
+
 	return y0 + cardH
 }
 

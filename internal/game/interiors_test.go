@@ -252,3 +252,51 @@ func BenchmarkInteriorRoomLookup(b *testing.B) {
 		}
 	}
 }
+
+func TestDrawInteriorMinimap(t *testing.T) {
+	interior := &drive.Interior{
+		Bounds: image.Rect(0, 0, 200, 200),
+		Kind:   drive.InteriorBank,
+		Rooms: []drive.Room{
+			{
+				Bounds: image.Rect(0, 0, 100, 100),
+				Kind:   drive.RoomMainHall,
+				Loot: []drive.LootItem{
+					{Pos: image.Pt(50, 50), Kind: "cash", Value: 100, Weight: 10},
+				},
+				Doors: []*drive.Door{
+					{Bounds: image.Rect(100, 50, 102, 70), State: drive.DoorOpen},
+				},
+			},
+			{
+				Bounds: image.Rect(100, 0, 200, 100),
+				Kind:   drive.RoomVault,
+				Loot: []drive.LootItem{
+					{Pos: image.Pt(150, 50), Kind: "gold", Value: 500, Weight: 50},
+				},
+			},
+		},
+		Guards: []*drive.GuardState{
+			{
+				X: 75, Y: 50,
+				Angle: 0,
+				State: drive.GuardIdle,
+				FOV:   drive.FOVCone{Range: 100, AngleStart: -0.5, AngleEnd: 0.5},
+				Speed: 2,
+			},
+		},
+		Alarm: drive.AlarmQuiet,
+	}
+
+	img := ebiten.NewImage(200, 200)
+	if img == nil {
+		t.Fatal("failed to create ebiten image")
+	}
+	defer img.Clear()
+
+	// Should not panic
+	drawInteriorMinimap(img, interior, 50, 50, 1.0)
+
+	// Should handle nil interior gracefully
+	drawInteriorMinimap(img, nil, 50, 50, 1.0)
+}
