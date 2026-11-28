@@ -8,14 +8,15 @@
 
 The game has a first playable build with core mechanics implemented. The architecture separates simulation (`internal/drive`) from rendering (`internal/game`), allowing deterministic testing of game logic.
 
-**Interior System MVP:** ✅ **Mostly Complete** (Phases 1-10, 9.3)
-- 100+ interior-system tests passing (FOV, doors, transitions, guards, layouts, robbery, rendering, simulation)
+**Interior System MVP:** ✅ **Mostly Complete** (Phases 1-11, 9.3)
+- 100+ interior-system tests passing (FOV, doors, transitions, guards, layouts, robbery, rendering, simulation, minimap)
 - Guard AI with 5-state machine and patrol routes
 - 4 detailed interior layouts (Bank, Store, Bar, Office)
 - Robbery mechanics with loot carrying and alarm escalation
 - Interior rendering with camera, walls, floors, doors, loot, guards
 - Guard simulation layer wired into main tick loop
-- Next: Minimap integration and polish
+- Interior minimap showing room layouts, guards, loot, and doors
+- Next: Stealth/loud approach mechanics and escape sequences
 
 ---
 
@@ -159,8 +160,11 @@ The game has a first playable build with core mechanics implemented. The archite
   - [x] Integration with Game.Draw() rendering pipeline
   - [ ] Lighting effects in interiors (enhanced depth)
 - [ ] Minimap updates (Phase 11)
-  - [ ] Minimap shows interior layouts
-  - [ ] FOV cone visualization
+  - [x] Minimap shows interior layouts
+  - [x] FOV cone visualization
+  - [x] Guard position and state color-coding
+  - [x] Loot item display
+  - [x] Door visualization (locked vs open)
 
 ### Mission System
 - [ ] Mission structure and scripting framework
