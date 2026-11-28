@@ -108,6 +108,12 @@ type Simulation struct {
 	copDist      []int
 	copTarget    int
 	dispatchTick int
+
+	// Interior gameplay state
+	currentInterior *Interior // nil when in the open world
+	inInterior      bool
+	playerLoot      int // Value of loot currently being carried
+
 	standDownFor float64
 	arrest       float64
 	busted       bool
