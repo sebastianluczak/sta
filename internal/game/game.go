@@ -442,6 +442,28 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	started := time.Now()
 	defer func() { g.perf.recordDraw(started, time.Since(started)) }()
 	g.counts = frameCounts{}
+
+	// Check if player is inside an interior; if so, use interior rendering
+	if g.sim.InInterior() {
+		interior := g.sim.CurrentInterior()
+		if interior != nil {
+			g.drawInterior(screen, interior)
+
+			// Draw any overlays (menus, HUD, debug)
+			switch g.mode {
+			case screenMenu:
+				g.drawMenu(screen)
+			case screenShop:
+				g.drawShop(screen)
+			default:
+				g.drawWasted(screen)
+				g.drawBusted(screen)
+			}
+			g.drawDebug(screen)
+			return
+		}
+	}
+
 	car := g.sim.Viewpoint()
 	isDriving := !g.sim.OnFoot()
 	sky := skyAt(g.hour)

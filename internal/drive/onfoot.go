@@ -36,6 +36,12 @@ func (s *Simulation) OnFoot() bool { return s.onFoot }
 // Walker returns the player's pose on foot. It is only meaningful while OnFoot.
 func (s *Simulation) Walker() Walker { return s.walker }
 
+// InInterior reports whether the player is currently inside an interior.
+func (s *Simulation) InInterior() bool { return s.inInterior }
+
+// CurrentInterior returns the interior the player is currently in, or nil if in the open world.
+func (s *Simulation) CurrentInterior() *Interior { return s.currentInterior }
+
 // Splashes returns the drinks spilled during the latest Step. The slice is only valid until the next Step.
 func (s *Simulation) Splashes() []Splash { return s.splashes }
 
