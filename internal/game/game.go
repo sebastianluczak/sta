@@ -376,6 +376,19 @@ func (g *Game) Update() error {
 		return nil
 	}
 
+	// Debug: Press I to enter a test interior
+	if inpututil.IsKeyJustPressed(ebiten.KeyI) {
+		testInterior := drive.MakeBank(image.Rect(0, 0, 400, 400))
+		g.sim.EnterInterior(testInterior)
+	}
+
+	// Debug: Press O to exit the interior
+	if inpututil.IsKeyJustPressed(ebiten.KeyO) {
+		if g.sim.InInterior() {
+			g.sim.ExitInterior()
+		}
+	}
+
 	up := ebiten.IsKeyPressed(ebiten.KeyUp) || ebiten.IsKeyPressed(ebiten.KeyW)
 	down := ebiten.IsKeyPressed(ebiten.KeyDown) || ebiten.IsKeyPressed(ebiten.KeyS)
 	left := ebiten.IsKeyPressed(ebiten.KeyLeft) || ebiten.IsKeyPressed(ebiten.KeyA)
