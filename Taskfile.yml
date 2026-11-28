@@ -1,0 +1,45 @@
+version: "3"
+
+vars:
+  APP: ./cmd/sta
+  BIN: ./bin/sta{{exeExt}}
+
+tasks:
+  default:
+    cmds:
+      - task --list
+
+  run:
+    desc: Launch the game
+    cmds:
+      - go run -mod=readonly {{.APP}}
+
+  build:
+    desc: Build the desktop game into bin/
+    cmds:
+      - go build -mod=readonly -trimpath -o {{.BIN}} {{.APP}}
+
+  build:windows:
+    desc: Build the Windows x64 game into bin/
+    env:
+      GOOS: windows
+      GOARCH: amd64
+      CGO_ENABLED: "0"
+    cmds:
+      - rm -f ./bin/sta-windows-amd64.exe
+      - go build -mod=readonly -trimpath -ldflags=-H=windowsgui -o ./bin/sta-windows-amd64.exe {{.APP}}
+
+  test:
+    desc: Run the Go tests (no display required)
+    cmds:
+      - go test -mod=readonly ./...
+
+  fmt:
+    desc: Format the Go source
+    cmds:
+      - gofmt -s -w cmd internal
+
+  lint:
+    desc: Run the pinned Go linter (requires Go 1.26+)
+    cmds:
+      - go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0 run ./...

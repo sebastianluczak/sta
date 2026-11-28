@@ -1,0 +1,139 @@
+//kage:unit pixels
+
+package main
+
+// Time is the animation clock in seconds.
+var Time float
+
+// Origin is the world position under the screen's top-left corner.
+var Origin vec2
+
+// Scale is how many screen pixels one world pixel covers.
+var Scale float
+
+// Land is the island's bounding box in world pixels: min xy, max xy.
+var Land vec4
+
+// Mouths are the water bodies that run off the island's edge into the sea, as min xy, max xy.
+// Unused slots sit far outside the map. The island's foam stops at these so rivers flow into the sea unbroken.
+var Mouths [4]vec4
+
+// BeachWidth is how far the sand reaches out from the island's edge.
+var BeachWidth float
+
+// NightAmbient is the light level the colours below were chosen for; it must match nightAmbient in sky.go.
+var NightAmbient vec3
+
+func hash(p vec2) float {
+	p3 := fract(vec3(p.x, p.y, p.x) * 0.1031)
+	p3 += dot(p3, vec3(p3.y, p3.z, p3.x) + 33.33)
+	return fract((p3.x + p3.y) * p3.z)
+}
+
+func noise(p vec2) float {
+	i := floor(p)
+	f := fract(p)
+	f = f * f * (3.0 - 2.0*f)
+	a := hash(i)
+	b := hash(i + vec2(1, 0))
+	c := hash(i + vec2(0, 1))
+	d := hash(i + vec2(1, 1))
+	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y)
+}
+
+// beach is the colour of the sand at a point: shore is its distance from the island's edge and toWater how far it is
+// from the waterline (negative on the sand). This is a surface colour: the light map lights it like the rest of the ground.
+func beach(world vec2, shore float, toWater float) vec3 {
+	sand := vec3(0.89, 0.79, 0.59)
+	streak := noise(world*vec2(0.025, 0.07) + 3.1)
+	sand *= 0.92 + 0.16*streak
+	sand *= 0.95 + 0.1*hash(world)
+	// Faint ripples the wind has combed into the sand.
+	sand *= 1.0 - 0.05*step(0.8, fract(world.y*0.12+streak*2.0))
+
+	// Tufts of dune grass near the island's edge.
+	edgeBand := 1.0 - smoothstep(0.0, 16.0, shore)
+	sand = mix(sand, vec3(0.42, 0.52, 0.28), edgeBand*step(0.55, noise(world*0.22+vec2(5.5, 1.3))))
+
+	// Damp sand darkens towards the water, with a glaze of foam where the last wave slid up it.
+	wet := 1.0 - smoothstep(0.0, 18.0, -toWater)
+	sand = mix(sand, sand*vec3(0.68, 0.62, 0.55), wet*0.85)
+
+	// Pebbles and shells.
+	speck := hash(world + vec2(9.0, 3.0))
+	sand = mix(sand, vec3(0.96, 0.93, 0.88), step(0.9985, speck)*0.8)
+	sand = mix(sand, vec3(0.45, 0.40, 0.34), step(0.9965, speck)*step(speck, 0.9985)*0.8)
+
+	wash := (1.0 - smoothstep(0.0, 5.0, -toWater)) * step(0.4, noise(world*0.28+vec2(Time*0.6, 0)))
+	sand = mix(sand, vec3(0.97, 0.98, 1.0), wash*0.8)
+	return min(sand, vec3(1))
+}
+
+func Fragment(dst vec4, _ vec2, _ vec4) vec4 {
+	// Snapping to whole world pixels keeps the pattern crisp at any zoom.
+	world := floor(Origin + dst.xy/Scale)
+
+	deep := vec3(17, 42, 70) / 255
+	mid := vec3(24, 58, 92) / 255
+	crestColor := vec3(52, 104, 132) / 255
+	shallowColor := vec3(38, 108, 126) / 255
+	foamColor := vec3(150, 196, 208) / 255
+	glintColor := vec3(190, 226, 236) / 255
+
+	// Warping the sample point makes the swell drift and fold instead of sliding rigidly.
+	p := world / 28.0
+	warp := vec2(
+		noise(p*1.3+vec2(Time*0.10, 0)),
+		noise(p*1.3+vec2(7.1, -Time*0.08)),
+	)
+	q := p + (warp-0.5)*0.9
+	swell := noise(q*2.0 + vec2(Time*0.18, Time*0.07))
+
+	// Hard bands rather than a smooth gradient keep the pixel-art look.
+	band := min(floor(swell*4.0), 3.0) / 3.0
+	col := mix(deep, mid, band)
+
+	// Distance outside the island: zero over land, so rivers and lakes stay calm and dark.
+	excess := max(max(Land.xy-world, world-Land.zw), vec2(0))
+	shore := length(excess)
+
+	// Where the waterline is right now: the tide breathes in and out along the beach.
+	tide := BeachWidth - 8.0 + 5.0*sin(Time*0.45+(world.x+world.y)*0.012)
+	toWater := shore - tide
+
+	// The nearest point of the coast: how far it is from a river mouth says whether a river channel runs through the
+	// beach here instead of sand.
+	coast := clamp(world, Land.xy, Land.zw)
+	gap := 1000.0
+	for i := 0; i < 4; i++ {
+		mouth := Mouths[i]
+		gap = min(gap, length(max(max(mouth.xy-coast, coast-mouth.zw), vec2(0))))
+	}
+	channel := 1.0 - smoothstep(2.0, 10.0, gap)
+
+	if shore > 0.5 && toWater < 0.0 && channel < 0.5 {
+		return vec4(beach(world, shore, toWater), 1)
+	}
+
+	wshore := max(toWater, 0.0)
+	shallow := 1.0 - smoothstep(0.0, 180.0, wshore)
+	col = mix(col, shallowColor, 0.45*shallow*(0.4+0.6*band))
+
+	// Thin crests where the warped field crosses a threshold, drifting with time.
+	crest := fract(q.y*7.0 + swell*2.5 + Time*0.12)
+	col = mix(col, crestColor, step(crest, 0.07)*step(0.45, swell))
+
+	// Sparkles on the brighter swell, flickering at their own pace.
+	spark := hash(world)
+	flicker := step(0.0, sin(Time*3.0+spark*60.0))
+	col = mix(col, glintColor, step(0.992, spark)*flicker*step(0.5, swell)*0.85)
+
+	// Broken foam laps where the sea meets the sand, except in a river's channel.
+	reach := 5.0 + 3.0*sin(Time*1.1+(world.x+world.y)*0.045) + 2.0*swell
+	lap := step(0.5, toWater) * step(toWater, reach) * step(0.35, noise(world*0.35+vec2(Time*0.4, 0))) * (1.0 - channel)
+	col = mix(col, foamColor, lap*0.8)
+
+	// The colours above are how the water looks at night. Dividing out that light leaves the surface colour,
+	// which the light map multiplies back in, so the water brightens with the sun like everything else.
+	return vec4(min(col/NightAmbient, vec3(1)), 1)
+}

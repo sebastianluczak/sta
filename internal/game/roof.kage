@@ -1,0 +1,280 @@
+//kage:unit pixels
+
+package main
+
+// Origin is the world position under the screen's top-left corner and Scale how many screen pixels one world pixel
+// covers, so the roof is painted in world pixels like the rest of the art.
+var Origin vec2
+var Scale float
+
+// Rect is the building's footprint in world pixels: min xy, max xy. Seed makes every roof its own, and Kind is 0 for
+// a downtown block and 1 for a warehouse.
+var Rect vec4
+var Seed float
+var Kind float
+
+// Tone is the roof's base surface colour. Ambient is the sky's light, applied here because roofs are drawn after the
+// light map.
+var Tone vec3
+var Ambient vec3
+
+// Sun and Moon are unit vectors towards the light in xyz and its strength in w.
+var Sun vec4
+var Moon vec4
+
+func hash(p vec2) float {
+	p3 := fract(vec3(p.x, p.y, p.x) * 0.1031)
+	p3 += dot(p3, vec3(p3.y, p3.z, p3.x) + 33.33)
+	return fract((p3.x + p3.y) * p3.z)
+}
+
+func hash1(x float) float {
+	return hash(vec2(x, x*1.7+3.1))
+}
+
+func noise(p vec2) float {
+	i := floor(p)
+	f := fract(p)
+	f = f * f * (3.0 - 2.0*f)
+	a := hash(i)
+	b := hash(i + vec2(1, 0))
+	c := hash(i + vec2(0, 1))
+	d := hash(i + vec2(1, 1))
+	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y)
+}
+
+// Each roof carries up to three pieces of equipment: an air conditioner, a service hut, a tank or a small vent.
+func itemKind(i float) float {
+	return floor(hash1(Seed*3.0+i*11.0) * 4.0)
+}
+
+func itemSize(i float) vec2 {
+	k := itemKind(i)
+	if k < 0.5 {
+		return vec2(10, 8)
+	}
+	if k < 1.5 {
+		return vec2(7, 6)
+	}
+	if k < 2.5 {
+		return vec2(8, 8)
+	}
+	return vec2(3, 3)
+}
+
+// itemLo is where the item's top-left corner sits on the roof, keeping it clear of the parapet.
+func itemLo(i float, size vec2) vec2 {
+	room := max(size-itemSize(i)-12.0, vec2(0))
+	return floor(6.0 + vec2(hash1(Seed+i*5.1), hash1(Seed+i*7.3+2.0))*room)
+}
+
+// itemInside reports whether q, a position relative to the item's corner, lies on the item. Tanks are round.
+func itemInside(i float, q vec2) bool {
+	s := itemSize(i)
+	if q.x < 0.0 || q.y < 0.0 || q.x >= s.x || q.y >= s.y {
+		return false
+	}
+	if itemKind(i) > 1.5 && itemKind(i) < 2.5 {
+		return length(q-s/2.0+0.5) < 4.0
+	}
+	return true
+}
+
+func itemColour(i float, q vec2, lit float) vec3 {
+	k := itemKind(i)
+	s := itemSize(i)
+	c := vec3(0.66, 0.68, 0.72)
+	if k < 0.5 {
+		// Air conditioner: a grey box with a dark fan grille.
+		d := length(q - s/2.0 + 0.5)
+		if d < 3.4 {
+			c = vec3(0.18, 0.20, 0.24)
+			if d < 1.4 {
+				c = vec3(0.42, 0.44, 0.48)
+			}
+		}
+	} else if k < 1.5 {
+		// Service hut with a dark door on its south wall.
+		c = vec3(0.80, 0.78, 0.72)
+		if q.y >= s.y-2.0 && q.x >= 2.0 && q.x < s.x-2.0 {
+			c = vec3(0.30, 0.28, 0.30)
+		}
+	} else if k < 2.5 {
+		// Tank seen from above: a domed lid with a ring and a hatch.
+		d := length(q - s/2.0 + 0.5)
+		c = vec3(0.74, 0.72, 0.66)
+		if d > 3.0 {
+			c = vec3(0.48, 0.46, 0.44)
+		}
+		if d < 1.2 {
+			c = vec3(0.32, 0.30, 0.30)
+		}
+	} else {
+		c = vec3(0.30, 0.31, 0.34)
+	}
+	// The edge facing the sun catches the light.
+	edgeLit := step(q.x, 0.5) + step(q.y, 0.5)
+	return c * (0.92 + 0.06*edgeLit*lit + 0.06*lit)
+}
+
+func roofSurface(p vec2, size vec2, tone vec3, light vec4) vec3 {
+	pattern := floor(hash1(Seed) * 4.0)
+	if Kind > 0.5 {
+		pattern = 10.0 + floor(hash1(Seed)*3.0)
+	}
+	col := tone * (0.94 + 0.12*hash(p))
+
+	if pattern < 0.5 {
+		// Tar and gravel, mottled on a larger scale.
+		col *= 0.92 + 0.16*noise(p*0.15+Seed)
+		col *= 0.96 + 0.08*noise(p*0.9)
+	} else if pattern < 1.5 {
+		// A solar array: rows of dark blue panels in light frames, glinting as the sun moves.
+		q := p - 7.0
+		room := size - 14.0
+		if q.x >= 0.0 && q.y >= 0.0 && q.x < room.x && q.y < room.y {
+			cx := mod(q.x, 7.0)
+			cy := mod(q.y, 5.0)
+			if cx < 6.0 && cy < 4.0 {
+				col = vec3(0.10, 0.17, 0.34) + 0.06*cy/4.0
+				glint := step(0.9, fract((q.x+q.y)*0.08+light.x*0.5)) * light.w
+				col += vec3(0.30, 0.34, 0.40) * glint
+			} else {
+				col = vec3(0.74, 0.76, 0.80)
+			}
+		} else {
+			col *= 0.94
+		}
+	} else if pattern < 2.5 {
+		// A green roof: mown patches, a gravel path and the odd tree.
+		patch := noise(p*0.12 + Seed)
+		col = mix(vec3(0.30, 0.58, 0.28), vec3(0.42, 0.68, 0.34), patch)
+		col *= 0.94 + 0.12*hash(p)
+		if abs(p.x-size.x/2.0) < 2.0 || abs(p.y-size.y/2.0) < 2.0 {
+			col = vec3(0.78, 0.74, 0.62) * (0.94 + 0.1*hash(p))
+		} else {
+			cell := floor(p / 9.0)
+			centre := (cell + 0.5 + (vec2(hash(cell+Seed), hash(cell+Seed+4.4))-0.5)*0.4) * 9.0
+			offset := p - centre
+			if hash(cell+Seed*2.0) > 0.45 && length(offset) < 2.7 {
+				col = vec3(0.18, 0.42, 0.20)
+				if offset.x+offset.y < -1.0 {
+					col = vec3(0.30, 0.56, 0.28)
+				}
+			}
+		}
+	} else if pattern < 3.5 {
+		// A grid of skylights.
+		gx := mod(p.x-6.0, 16.0)
+		gy := mod(p.y-6.0, 12.0)
+		if p.x >= 6.0 && p.y >= 6.0 && p.x < size.x-6.0 && p.y < size.y-6.0 && gx < 12.0 && gy < 8.0 {
+			col = vec3(0.70, 0.84, 0.94) - 0.12*gy/8.0
+			if gx < 1.0 || gx >= 11.0 || gy < 1.0 || gy >= 7.0 {
+				col = vec3(0.34, 0.36, 0.40)
+			}
+		} else {
+			col *= 0.95 + 0.08*noise(p*0.2+Seed)
+		}
+	} else if pattern < 10.5 {
+		// Corrugated metal: ribs along the long side, seams every so often and skylight strips.
+		var across, along float
+		if size.x >= size.y {
+			across, along = p.y, p.x
+		} else {
+			across, along = p.x, p.y
+		}
+		col *= 0.84 + 0.2*step(1.0, mod(across, 3.0))
+		if mod(along, 18.0) < 1.0 {
+			col *= 0.78
+		}
+		strip := size.y * 0.35
+		if size.x < size.y {
+			strip = size.x * 0.35
+		}
+		if abs(across-strip) < 2.0 && mod(along, 24.0) < 15.0 {
+			col = vec3(0.72, 0.85, 0.93) - 0.1*abs(across-strip)
+		}
+	} else if pattern < 11.5 {
+		// Pale gravel with big seams.
+		col = mix(tone, vec3(0.80, 0.78, 0.74), 0.55) * (0.92 + 0.16*noise(p*0.4+Seed))
+		if mod(p.x, 20.0) < 1.0 || mod(p.y, 20.0) < 1.0 {
+			col *= 0.82
+		}
+	} else {
+		// White membrane roof: panel seams in a grid and round drains.
+		col = mix(tone, vec3(0.92, 0.93, 0.95), 0.7)
+		col *= 0.97 + 0.05*hash(p)
+		if mod(p.x, 12.0) < 1.0 {
+			col *= 0.88
+		}
+		drain := vec2(mod(p.x, 36.0)-18.0, mod(p.y, 36.0)-18.0)
+		if length(drain) < 2.2 {
+			col = vec3(0.28, 0.30, 0.33)
+		}
+	}
+
+	// Rooftop equipment throws a short shadow away from the light.
+	strength := light.w
+	throw := clamp(-light.xy/max(light.z, 0.35)*2.5, vec2(-4.0), vec2(4.0))
+	for i := 0; i < 3; i++ {
+		fi := float(i)
+		q := p - itemLo(fi, size)
+		if itemInside(fi, q) {
+			col = itemColour(fi, q, strength)
+		} else if itemInside(fi, q-throw) {
+			col *= 1.0 - (0.22 + 0.3*strength)
+		}
+	}
+
+	// A row of dark windows along the south edge; the lit ones are added by the lighting pass.
+	slot := floor((p.x - 4.0) / 8.0)
+	if p.x >= 4.0 && 4.0+8.0*slot < size.x-6.0 && mod(p.x-4.0, 8.0) < 3.0 && p.y >= size.y-5.0 && p.y < size.y-3.0 {
+		col = vec3(0.07, 0.09, 0.14) * (1.0 + 0.5*hash(vec2(slot, Seed)))
+	}
+	return col
+}
+
+func Fragment(dst vec4, _ vec2, _ vec4) vec4 {
+	world := floor(Origin + dst.xy/Scale)
+	p := world - Rect.xy
+	size := Rect.zw - Rect.xy
+
+	// How far inside the footprint this pixel is: 0 on the outermost ring.
+	toMin := p
+	toMax := size - 1.0 - p
+	d := min(min(toMin.x, toMin.y), min(toMax.x, toMax.y))
+
+	light := Sun
+	if Sun.w < 0.05 {
+		light = Moon
+	}
+
+	// Every building is slightly lighter, darker, warmer or cooler than its neighbours.
+	warm := hash1(Seed*2.9) - 0.5
+	tone := Tone * (0.88 + 0.24*hash1(Seed*1.3)) * vec3(1.0+0.1*warm, 1.0, 1.0-0.1*warm)
+
+	var col vec3
+	if d < 1.0 {
+		col = tone * 0.30
+	} else if d < 3.0 {
+		// The parapet: a raised lip that is lit on the side facing the light.
+		var normal vec2
+		if toMin.x == d {
+			normal = vec2(-1, 0)
+		} else if toMax.x == d {
+			normal = vec2(1, 0)
+		} else if toMin.y == d {
+			normal = vec2(0, -1)
+		} else {
+			normal = vec2(0, 1)
+		}
+		facing := dot(normal, light.xy)
+		col = tone*(1.08+0.5*facing*light.w) + 0.04
+		if d >= 2.0 {
+			col *= 0.9
+		}
+	} else {
+		col = roofSurface(p, size, tone, light)
+	}
+	return vec4(min(col*Ambient, vec3(1)), 1)
+}

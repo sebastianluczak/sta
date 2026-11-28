@@ -1,0 +1,149 @@
+//kage:unit pixels
+
+package main
+
+// Origin is the world position under the screen's top-left corner and Scale how many screen pixels one world pixel
+// covers, so the shader can work in world pixels like the rest of the art.
+var Origin vec2
+var Scale float
+
+// Center is the middle of the pool, Angle the way it streaks, Radius its full size and Seed what makes it unique.
+var Center vec2
+var Angle float
+var Radius float
+var Seed float
+
+// Age is seconds since the spill: the pool spreads at first, ripples, then slowly dries.
+var Age float
+
+// Lamps are the street lamp heads near the pool: xy is the offset from the pool's centre, z the height of the
+// lamp above the ground and w how brightly it burns.
+var Lamps [4]vec4
+
+// Sun and Moon are unit vectors towards the light in xyz and its strength in w.
+var Sun vec4
+var Moon vec4
+
+// Sky is the colour of the sky overhead, which the pool's rim reflects.
+var Sky vec3
+
+func hash(p vec2) float {
+	p3 := fract(vec3(p.x, p.y, p.x) * 0.1031)
+	p3 += dot(p3, vec3(p3.y, p3.z, p3.x) + 33.33)
+	return fract((p3.x + p3.y) * p3.z)
+}
+
+func noise(p vec2) float {
+	i := floor(p)
+	f := fract(p)
+	f = f * f * (3.0 - 2.0*f)
+	a := hash(i)
+	b := hash(i + vec2(1, 0))
+	c := hash(i + vec2(0, 1))
+	d := hash(i + vec2(1, 1))
+	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y)
+}
+
+// grow is how far the pool has spread: most of the way in the first half second.
+func grow() float {
+	return 1.0 - exp(-Age*7.0)
+}
+
+// edge is the signed distance to the pool's outline in world pixels: negative inside. The pool is stretched along
+// its direction of travel and lobed, with the lobes different for every Seed.
+func edge(p vec2) float {
+	c, s := cos(Angle), sin(Angle)
+	q := vec2(c*p.x+s*p.y, -s*p.x+c*p.y)
+	q.x *= 0.72
+	angle := atan2(q.y, q.x)
+	lobes := 0.22*sin(angle*3.0+Seed*6.3) + 0.12*sin(angle*5.0+Seed*3.1)
+	bumps := (noise(q*0.08+vec2(Seed, Seed*0.7)) - 0.5) * 0.5
+	return length(q) - Radius*grow()*(1.0+lobes+bumps)
+}
+
+// depth is how deep the liquid is: nothing at the rim, rising quickly and levelling off in the middle.
+func depth(p vec2) float {
+	t := clamp(-edge(p)/(Radius*0.5), 0.0, 1.0)
+	return sqrt(t)*0.85 + 0.15*t
+}
+
+// glint returns the glint of a light at direction l (unit, pointing from the pool to the light) on a surface with
+// normal n, seen from straight above, as a Blinn-Phong highlight.
+func glint(n vec3, l vec3, shininess float) float {
+	h := normalize(l + vec3(0, 0, 1))
+	return pow(max(dot(n, h), 0.0), shininess)
+}
+
+func shade(p vec2, thickness float, normal vec3, dry float) vec3 {
+	// Thin liquid at the rim is a dull, watery pink, thick liquid in the middle a deep dark red.
+	colour := mix(vec3(0.62, 0.20, 0.30), vec3(0.40, 0.03, 0.11), smoothstep(0.0, 0.8, thickness))
+	// Strawberry pulp and seeds.
+	colour = mix(colour, vec3(0.58, 0.28, 0.36), step(0.82, noise(p*0.45+Seed))*0.35*thickness)
+	colour = mix(colour, vec3(0.18, 0.02, 0.06), step(0.985, hash(floor(p*0.8)+Seed))*thickness)
+	colour *= mix(1.0, 0.7, dry)
+
+	// How glossy the surface is falls as the drink dries.
+	gloss := 1.0 - 0.55*dry
+	var spec float
+	for i := 0; i < 4; i++ {
+		lamp := Lamps[i]
+		toLamp := vec3(lamp.x-p.x, lamp.y-p.y, lamp.z)
+		distance := length(toLamp)
+		falloff := 1.0 / (1.0 + distance*distance/2500.0)
+		spec += glint(normal, toLamp/distance, 80.0) * lamp.w * falloff * 1.6
+	}
+	var warm = vec3(1.0, 0.78, 0.46)
+	var cool = vec3(0.55, 0.66, 1.0)
+	light := warm * spec
+	light += vec3(1.0, 0.95, 0.85) * glint(normal, Sun.xyz, 90.0) * Sun.w * 1.4
+	light += cool * glint(normal, Moon.xyz, 70.0) * Moon.w * 2.5
+
+	// Where the surface tilts away from flat, it mirrors the sky.
+	tilt := 1.0 - normal.z
+	reflection := Sky * (0.08 + 1.4*tilt*tilt)
+	return colour + (light+reflection)*gloss
+}
+
+func Fragment(dst vec4, _ vec2, _ vec4) vec4 {
+	// Snapping to whole world pixels keeps the pool as crisp as the rest of the art.
+	world := floor(Origin+dst.xy/Scale) + 0.5
+	p := world - Center
+	g := grow()
+	if g < 0.02 {
+		return vec4(0)
+	}
+	dry := smoothstep(0.0, 180.0, Age)
+
+	// The pool itself.
+	d := edge(p)
+	if d < 0.0 {
+		thickness := depth(p)
+		// Surface slope from the depth, plus ripples that spread from the middle and fade, and a little grain.
+		ripple := 0.05 * sin(length(p)*0.8-Age*18.0) * exp(-Age*3.0)
+		h := thickness + ripple + 0.015*noise(p*0.6)
+		hx := depth(p+vec2(1, 0)) + 0.05*sin(length(p+vec2(1, 0))*0.8-Age*18.0)*exp(-Age*3.0) + 0.015*noise((p+vec2(1, 0))*0.6)
+		hy := depth(p+vec2(0, 1)) + 0.05*sin(length(p+vec2(0, 1))*0.8-Age*18.0)*exp(-Age*3.0) + 0.015*noise((p+vec2(0, 1))*0.6)
+		normal := normalize(vec3(-(hx-h)*7.0, -(hy-h)*7.0, 1.0))
+		alpha := mix(0.78, 1.0, smoothstep(0.0, 0.2, thickness))
+		colour := shade(p, thickness, normal, dry)
+		return vec4(min(colour, vec3(1))*alpha, alpha)
+	}
+
+	// Droplets flung out beyond the edge, mostly ahead of the car, thrown outwards as the pool spreads.
+	const cell = 6.0
+	home := floor(p / cell)
+	drop := (home + vec2(hash(home+Seed), hash(home+Seed+7.7))) * cell
+	drop *= g
+	size := 0.8 * (0.7 + 1.6*hash(home+Seed+3.3))
+	away := length(drop)
+	ahead := cos(Angle)*drop.x + sin(Angle)*drop.y
+	flung := step(0.8, hash(home+Seed*2.0)) * step(0.9*Radius, away) * step(away, 2.1*Radius) * step(-0.25*Radius, ahead)
+	offset := p - drop
+	if flung > 0.5 && length(offset) < size*step(0.5, g) {
+		// A tiny dome, so each droplet catches a highlight of its own.
+		normal := normalize(vec3(-offset/size*0.6, 1.0))
+		colour := shade(p, 0.5, normal, dry)
+		return vec4(min(colour, vec3(1)), 1)
+	}
+	return vec4(0)
+}

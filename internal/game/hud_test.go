@@ -1,0 +1,186 @@
+package game
+
+import (
+	"image"
+	"math"
+	"testing"
+
+	"github.com/sabre-internal/personal.sebastian-luczak1-ctr/sta/internal/drive"
+)
+
+func TestHUDUnitFollowsTheRenderHeight(t *testing.T) {
+	t.Parallel()
+
+	cases := map[int]int{256: 1, 512: 1, 768: 2, 1024: 2, 1536: 3, 2048: 4}
+	for height, want := range cases {
+		if got := hudUnit(height); got != want {
+			t.Errorf("hudUnit(%d) = %d, want %d", height, got, want)
+		}
+	}
+}
+
+func TestHUDTextSizesStayOnTheFontGrid(t *testing.T) {
+	t.Parallel()
+
+	for _, height := range [...]int{256, 512, 768, 1024, 2048} {
+		u, label, clock, value := hudSizes(height)
+		for _, size := range [...]float64{label, clock, value} {
+			if math.Mod(size, 8) != 0 {
+				t.Errorf("height %d: text size %v is not a multiple of the font's 8-pixel grid", height, size)
+			}
+		}
+		if !(label < clock && clock < value) {
+			t.Errorf("height %d: sizes %v < %v < %v should grow from label to value", height, label, clock, value)
+		}
+		// The biggest text is a small part of the screen (the old HUD's glyphs were over six percent of it). Tiny render
+		// heights cannot go below the font's 8-pixel grid, so they get a looser bound.
+		limit := 0.045
+		if height < 768 {
+			limit = 0.1
+		}
+		if value/float64(height) > limit {
+			t.Errorf("height %d: the speed number is %.1f%% of the screen, want at most %.0f%%", height, 100*value/float64(height), 100*limit)
+		}
+		if u < 1 {
+			t.Errorf("height %d: unit %d", height, u)
+		}
+	}
+}
+
+func TestPhaseNameCoversTheWholeDay(t *testing.T) {
+	t.Parallel()
+
+	cases := map[float64]string{0: "NIGHT", 4.9: "NIGHT", 5: "DAWN", 7.9: "DAWN", 8: "DAY", 12: "DAY", 16.9: "DAY", 17: "DUSK", 19.9: "DUSK", 20: "NIGHT", 23.9: "NIGHT"}
+	for hour, want := range cases {
+		if got := phaseName(hour); got != want {
+			t.Errorf("phaseName(%v) = %q, want %q", hour, got, want)
+		}
+	}
+}
+
+func TestSpeedLabelsMatchTheClockSpeeds(t *testing.T) {
+	t.Parallel()
+
+	want := map[int]string{1: "X1", 8: "X8", 0: "PAUSED"}
+	for i, multiplier := range timeSpeeds {
+		if got := speedLabel(i); got != want[multiplier] {
+			t.Errorf("speedLabel(%d) = %q for a clock running at x%d, want %q", i, got, multiplier, want[multiplier])
+		}
+	}
+}
+
+func TestSpeedometerReadings(t *testing.T) {
+	t.Parallel()
+
+	if got := kmh(65); got != 59 {
+		t.Errorf("kmh(65) = %d, want 59", got)
+	}
+	if kmh(-65) != kmh(65) {
+		t.Error("reversing should read the same as driving forwards")
+	}
+	if kmh(0) != 0 {
+		t.Error("a stopped car should read 0")
+	}
+	if got := kmh(drive.MaxSpeed); got < 100 || got > 130 {
+		t.Errorf("top speed reads %d km/h, want a believable figure", got)
+	}
+
+	cases := []struct {
+		speed float64
+		want  int
+	}{{0, 0}, {1, 1}, {drive.MaxSpeed / 2, segments / 2}, {drive.MaxSpeed, segments}, {3 * drive.MaxSpeed, segments}, {-drive.MaxSpeed / 2, segments / 2}}
+	for _, tt := range cases {
+		if got := litSegments(tt.speed); got != tt.want {
+			t.Errorf("litSegments(%v) = %d, want %d", tt.speed, got, tt.want)
+		}
+	}
+	if segmentColour(0) != menuTeal || segmentColour(segments*3/4-1) != menuAmber || segmentColour(segments-1) != menuPink {
+		t.Error("the bar should run from teal through amber to pink")
+	}
+}
+
+func TestHelpShowsForAWhileThenHidesAndTogglesWithH(t *testing.T) {
+	t.Parallel()
+
+	g := &Game{helpTimer: helpSeconds}
+	for range int(helpSeconds*drive.TicksPerSecond) + 5 {
+		g.updateHelp(false)
+	}
+	if g.helpTimer != 0 || g.helpPinned {
+		t.Errorf("help timer %v pinned %v after %.0f seconds, want it gone", g.helpTimer, g.helpPinned, helpSeconds)
+	}
+	g.updateHelp(true)
+	if !g.helpPinned {
+		t.Error("H should pin the help card")
+	}
+	g.updateHelp(false)
+	if !g.helpPinned {
+		t.Error("a pinned help card must stay")
+	}
+	g.updateHelp(true)
+	if g.helpPinned || g.helpTimer != 0 {
+		t.Error("H again should hide it for good")
+	}
+}
+
+func TestMinimapShowsTheCity(t *testing.T) {
+	t.Parallel()
+
+	city := drive.New().City()
+	img := renderMinimap(city)
+	at := func(x, y int) image.Point {
+		return image.Pt(x/minimapScale+minimapMargin, y/minimapScale+minimapMargin)
+	}
+	colourAt := func(p image.Point) [3]uint8 {
+		c := img.RGBAAt(p.X, p.Y)
+		return [3]uint8{c.R, c.G, c.B}
+	}
+	rgb := func(c [4]uint8) [3]uint8 { return [3]uint8{c[0], c[1], c[2]} }
+
+	if got, want := img.Bounds().Dx(), (city.Bounds.Dx()+minimapScale-1)/minimapScale+2*minimapMargin; got != want {
+		t.Errorf("minimap is %d wide, want %d", got, want)
+	}
+	if colourAt(image.Pt(2, 2)) != rgb([4]uint8{minimapSea.R, minimapSea.G, minimapSea.B}) {
+		t.Error("the margin around the island should be sea")
+	}
+	if colourAt(at(city.StreetsX[1], city.StreetsY[1])) != rgb([4]uint8{minimapRoad.R, minimapRoad.G, minimapRoad.B}) {
+		t.Error("an intersection should be road coloured")
+	}
+	water := city.Water[0]
+	if colourAt(at(water.Min.X+water.Dx()/2, water.Min.Y+water.Dy()/2)) != rgb([4]uint8{minimapWater.R, minimapWater.G, minimapWater.B}) {
+		t.Error("the river should be water coloured")
+	}
+	deck := city.Bridges[0]
+	if colourAt(at(deck.Min.X+deck.Dx()/2, deck.Min.Y+deck.Dy()/2)) != rgb([4]uint8{minimapRoad.R, minimapRoad.G, minimapRoad.B}) {
+		t.Error("a bridge should cross the river as road")
+	}
+	seen := map[[3]uint8]bool{}
+	for _, block := range city.Blocks {
+		for _, building := range block.Buildings {
+			seen[colourAt(at(building.Min.X+building.Dx()/2, building.Min.Y+building.Dy()/2))] = true
+		}
+		if block.Kind == drive.BlockPark {
+			p := at(block.Lot.Min.X+10, block.Lot.Min.Y+10)
+			if colourAt(p) != rgb([4]uint8{minimapPark.R, minimapPark.G, minimapPark.B}) {
+				t.Errorf("park lot %v should be green on the map", block.Lot)
+			}
+		}
+	}
+	if !seen[rgb([4]uint8{minimapDowntown.R, minimapDowntown.G, minimapDowntown.B})] || !seen[rgb([4]uint8{minimapWarehous.R, minimapWarehous.G, minimapWarehous.B})] {
+		t.Errorf("buildings should show as both downtown and warehouse roofs, saw %v", seen)
+	}
+}
+
+func TestMinimapWindowStaysInsideTheImageEverywhere(t *testing.T) {
+	t.Parallel()
+
+	city := drive.New().City()
+	img := renderMinimap(city)
+	for _, corner := range [...]image.Point{city.Bounds.Min, city.Bounds.Max, {city.Bounds.Min.X, city.Bounds.Max.Y}, {city.Bounds.Max.X, city.Bounds.Min.Y}} {
+		cx, cy := corner.X/minimapScale+minimapMargin, corner.Y/minimapScale+minimapMargin
+		crop := image.Rect(cx-minimapViewW/2, cy-minimapViewH/2, cx+minimapViewW/2, cy+minimapViewH/2)
+		if !crop.In(img.Bounds()) {
+			t.Errorf("minimap window %v around %v spills outside the %v image", crop, corner, img.Bounds())
+		}
+	}
+}

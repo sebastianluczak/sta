@@ -1,0 +1,22 @@
+//kage:unit pixels
+
+package main
+
+// Size is the render target size in pixels.
+var Size vec2
+
+// Vignette is how much the corners are darkened; 0 turns it off.
+var Vignette float
+
+// The first source image is the light map: ambient light with every lamp, beam and glow added on top.
+// The result is multiplied into the finished scene, so a value of 1 leaves a pixel at its true colour.
+func Fragment(dst vec4, src vec2, _ vec4) vec4 {
+	light := imageSrc0At(src).rgb
+
+	// 0 at the middle of the screen, 1 in the corners.
+	corner := (dst.xy/Size - 0.5) * 2
+	edge := dot(corner, corner) * 0.5
+	light *= 1.0 - Vignette*edge
+
+	return vec4(light, 1)
+}

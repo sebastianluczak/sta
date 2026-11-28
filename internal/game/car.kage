@@ -1,0 +1,39 @@
+//kage:unit pixels
+
+package main
+
+// Lamps are the nearest street lamps in the car's own pixel space: xy is the
+// position relative to the car's centre, z the reach and w the brightness.
+var Lamps [4]vec4
+
+// Ambient is the sky's light on the car, and LampPower how brightly the street lamps are burning.
+var Ambient vec3
+var LampPower float
+
+func Fragment(_ vec4, src vec2, _ vec4) vec4 {
+	sprite := imageSrc0At(src)
+	base := vec4(sprite.rgb*Ambient, sprite.a)
+	half := imageSrc0Size() / 2
+	// src is in atlas pixels, so measure from the sprite's own origin.
+	offset := src - imageSrc0Origin() - half
+	// Roughly the body's surface normal: -1..1 on each axis.
+	normal := offset / half
+
+	var glow float
+	for i := 0; i < 4; i++ {
+		lamp := Lamps[i]
+		toLamp := lamp.xy - offset
+		dist := length(toLamp)
+		falloff := clamp(1-dist/max(lamp.z, 0.001), 0, 1)
+		// The side facing the lamp catches more light, so a passing pole sweeps a highlight along the body.
+		facing := 0.5 + 0.5*clamp(dot(normal, toLamp/(dist+0.001)), -1, 1)
+		glow += falloff * lamp.w * (0.35 + 0.65*facing)
+	}
+
+	glow *= LampPower
+
+	// Weighting the gain toward amber warms the paint instead of washing it out to pink.
+	amber := vec3(1.0, 0.72, 0.35)
+	lit := base.rgb*(vec3(1.0)+amber*0.7*glow) + amber*base.a*0.25*glow
+	return vec4(min(lit, vec3(base.a)), base.a)
+}

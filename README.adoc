@@ -1,0 +1,39 @@
+= Small Theft Auto
+
+A spiritual successor for Grand Theft Auto I and II.
+
+== Features
+
+* Open-world gameplay
+* Top-down perspective
+* Mission-based progression
+* Vehicle variety
+* Combat and weapon systems
+* Dynamic day-night cycle
+* Interactive environment
+* Customizable characters
+* Robbery mechanics
+* Police and law enforcement interactions
+
+== Gameplay loop
+
+Similar to Grand Theft Auto IV, the gameplay loop involves completing missions, engaging in side activities, and interacting with the open-world environment to progress the story and develop the player's character.
+
+Players can explore the city freely, participate in various criminal activities, and manage their reputation with law enforcement, all while upgrading their character's abilities and acquiring new vehicles and weapons.
+
+== Development
+
+Project is in super-early stages of development, with core mechanics and systems still being implemented and refined.
+
+Tech stack:
+
+* Programming language: Go
+* Game engine: Ebitengine
+
+The devenv shell provides the Linux graphics libraries needed to run the game.
+Enter it with `devenv shell`, then run `task build` and `task run`.
+
+== Roadmap
+
+TBD..
+
