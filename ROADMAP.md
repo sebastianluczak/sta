@@ -8,13 +8,14 @@
 
 The game has a first playable build with core mechanics implemented. The architecture separates simulation (`internal/drive`) from rendering (`internal/game`), allowing deterministic testing of game logic.
 
-**Interior System MVP:** ✅ **Mostly Complete** (Phases 1-10)
-- 100+ interior-system tests passing (FOV, doors, transitions, guards, layouts, robbery, rendering)
+**Interior System MVP:** ✅ **Mostly Complete** (Phases 1-10, 9.3)
+- 100+ interior-system tests passing (FOV, doors, transitions, guards, layouts, robbery, rendering, simulation)
 - Guard AI with 5-state machine and patrol routes
 - 4 detailed interior layouts (Bank, Store, Bar, Office)
 - Robbery mechanics with loot carrying and alarm escalation
 - Interior rendering with camera, walls, floors, doors, loot, guards
-- Next: Simulation layer wiring and minimap integration
+- Guard simulation layer wired into main tick loop
+- Next: Minimap integration and polish
 
 ---
 
@@ -131,7 +132,7 @@ The game has a first playable build with core mechanics implemented. The archite
   - [x] Multiple guard positions with realistic FOV (80-200px range)
   - [x] Varied loot distribution by room
   - [x] Strategic entrance/exit door placement
-- [x] Robbery mechanics (Phase 9 - Part 1-2)
+- [x] Robbery mechanics (Phase 9 - Part 1-3)
   - [x] Carry capacity system with weight-based speed penalties
   - [x] LootType enum and loot value/weight calculations
   - [x] AlarmEscalation with guard detection and police response
@@ -140,9 +141,16 @@ The game has a first playable build with core mechanics implemented. The archite
   - [x] RobberyIntegration tracker for in-progress heists
   - [x] Police arrival timing (200-300 ticks based on trigger type)
   - [x] Loot pickup/drop mechanics with capacity limits
+  - [x] Guard AI simulation layer (Phase 9 Part 3)
+    - [x] Guard state machine (Idle→Patrolling→Investigating→Alerted→Engaging/Calling)
+    - [x] Guard patrol route following
+    - [x] Player detection via FOV cone (distance + angle checks)
+    - [x] Guard facing direction and accurate movement
+    - [x] Alarm escalation on guard detection
+    - [x] Integration with Simulation.Step() for active AI
   - [ ] Stealth vs. loud approach (non-lethal vs. combat)
   - [ ] Escape sequence (reach exit with loot)
-- [ ] Interior rendering (Phase 10)
+- [x] Interior rendering (Phase 10)
   - [x] Camera adjustment for indoor spaces (fixed 1.0x zoom)
   - [x] Interior sprite rendering (walls, floors, doors, loot)
   - [x] Guard visualization in interiors
