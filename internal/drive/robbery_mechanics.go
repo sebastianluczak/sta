@@ -9,11 +9,11 @@ import (
 type LootType string
 
 const (
-	LootCash       LootType = "cash"
-	LootDocuments  LootType = "documents"
-	LootJewelry    LootType = "jewelry"
+	LootCash        LootType = "cash"
+	LootDocuments   LootType = "documents"
+	LootJewelry     LootType = "jewelry"
 	LootElectronics LootType = "electronics"
-	LootWeapon     LootType = "weapon"
+	LootWeapon      LootType = "weapon"
 )
 
 // Loot represents a collectible item in an interior
@@ -28,10 +28,10 @@ type Loot struct {
 
 // CarriedLoot represents loot currently held by the player
 type CarriedLoot struct {
-	Loot            *Loot
-	PickupTime      int64 // when it was picked up (ticks since interior entry)
-	DropPosition    image.Point // where it will be dropped if abandoned
-	DropTime        int64 // when it will be dropped (ticks)
+	Loot         *Loot
+	PickupTime   int64       // when it was picked up (ticks since interior entry)
+	DropPosition image.Point // where it will be dropped if abandoned
+	DropTime     int64       // when it will be dropped (ticks)
 }
 
 // RobberyStat tracks robbery progress and rewards
@@ -41,7 +41,7 @@ type RobberyStat struct {
 	LootCollected    int
 	LootEscaped      int // successfully got to exit with
 	TimeElapsed      int64
-	AlertLevel       int     // 0=quiet, 1=suspicious, 2=alerted
+	AlertLevel       int // 0=quiet, 1=suspicious, 2=alerted
 	GuardsEngaged    int
 	GuardsDefeated   int
 	EscapeRoute      []image.Point // waypoints to exit
@@ -50,13 +50,13 @@ type RobberyStat struct {
 
 // CarryCapacity defines speed/weight tradeoffs for carrying loot
 type CarryCapacity struct {
-	MaxWeight         float64
-	CurrentWeight     float64
-	SpeedPenalty      float64 // multiplier: 1.0 = no penalty, 0.5 = 50% speed
-	AccelerationRate  float64 // forward/back acceleration when loaded
-	RotationRate      float64 // turning speed when loaded
-	NumberOfItems     int
-	MaxItems          int // hard limit (UI/animation consideration)
+	MaxWeight        float64
+	CurrentWeight    float64
+	SpeedPenalty     float64 // multiplier: 1.0 = no penalty, 0.5 = 50% speed
+	AccelerationRate float64 // forward/back acceleration when loaded
+	RotationRate     float64 // turning speed when loaded
+	NumberOfItems    int
+	MaxItems         int // hard limit (UI/animation consideration)
 }
 
 // NewCarryCapacity creates a new carry capacity tracker
@@ -126,14 +126,14 @@ func (cc *CarryCapacity) updateSpeedPenalty() {
 type RobberyTrigger int
 
 const (
-	TriggerGuardSpotted       RobberyTrigger = iota // player in guard FOV
-	TriggerGuardShot                                // guard fired at player
-	TriggerAlarmButton                              // player triggered silent alarm
-	TriggerVaultBreach                              // vault door opened
-	TriggerCameraSpotted                            // security camera saw player
-	TriggerLoudWeapon                               // player fired loud weapon
-	TriggerGuardKilled                              // guard died
-	TriggerLouterRiddance                           // time passed without alerts
+	TriggerGuardSpotted   RobberyTrigger = iota // player in guard FOV
+	TriggerGuardShot                            // guard fired at player
+	TriggerAlarmButton                          // player triggered silent alarm
+	TriggerVaultBreach                          // vault door opened
+	TriggerCameraSpotted                        // security camera saw player
+	TriggerLoudWeapon                           // player fired loud weapon
+	TriggerGuardKilled                          // guard died
+	TriggerLouterRiddance                       // time passed without alerts
 )
 
 // AlarmEscalation tracks alarm progression for robbery
@@ -151,11 +151,11 @@ type AlarmEscalation struct {
 // NewAlarmEscalation creates a new alarm tracker
 func NewAlarmEscalation() *AlarmEscalation {
 	return &AlarmEscalation{
-		Level:        0,
-		Ticks:        0,
-		TriggerCount: 0,
-		PoliceInbound: false,
-		GuardResponse: false,
+		Level:          0,
+		Ticks:          0,
+		TriggerCount:   0,
+		PoliceInbound:  false,
+		GuardResponse:  false,
 		LockdownActive: false,
 	}
 }
@@ -164,7 +164,7 @@ func NewAlarmEscalation() *AlarmEscalation {
 func (ae *AlarmEscalation) RecordTrigger(trigger RobberyTrigger) {
 	ae.LastTrigger = trigger
 	ae.TriggerCount++
-	
+
 	switch trigger {
 	case TriggerGuardSpotted:
 		if ae.Level < 1 {
@@ -203,21 +203,21 @@ func (ae *AlarmEscalation) RecordTrigger(trigger RobberyTrigger) {
 
 // EscapeVerification checks if player can escape with loot
 type EscapeVerification struct {
-	Interior           *Interior
-	PlayerPos          image.Point
-	ExitDoor           *Door
-	Transition         *InteriorTransition
-	PathClear          bool
-	GuardsBlocking     []*GuardState
-	CanEscape          bool
+	Interior            *Interior
+	PlayerPos           image.Point
+	ExitDoor            *Door
+	Transition          *InteriorTransition
+	PathClear           bool
+	GuardsBlocking      []*GuardState
+	CanEscape           bool
 	EstimatedEscapeTime int64
 }
 
 // VerifyEscape checks if player can reach exit with current load
 func VerifyEscape(interior *Interior, playerPos image.Point, carryCapacity *CarryCapacity) *EscapeVerification {
 	ev := &EscapeVerification{
-		Interior:   interior,
-		PlayerPos:  playerPos,
+		Interior:       interior,
+		PlayerPos:      playerPos,
 		GuardsBlocking: []*GuardState{},
 	}
 
@@ -285,21 +285,21 @@ func VerifyEscape(interior *Interior, playerPos image.Point, carryCapacity *Carr
 
 // LootDropBehavior defines what happens when loot is left behind
 type LootDropBehavior struct {
-	LootID   int
-	DropPos  image.Point
-	Despawn  int64 // ticks until it disappears
+	LootID      int
+	DropPos     image.Point
+	Despawn     int64 // ticks until it disappears
 	Recoverable bool
-	FoundBy  *GuardState // if a guard finds it
+	FoundBy     *GuardState // if a guard finds it
 }
 
 // LootValue returns the value contribution of a loot item
 func LootValue(loot *Loot) int {
 	baseValue := map[LootType]int{
-		LootCash:       100,
-		LootDocuments:  75,
-		LootJewelry:    150,
+		LootCash:        100,
+		LootDocuments:   75,
+		LootJewelry:     150,
 		LootElectronics: 200,
-		LootWeapon:     50,
+		LootWeapon:      50,
 	}
 	return baseValue[loot.Type]
 }
@@ -307,11 +307,11 @@ func LootValue(loot *Loot) int {
 // LootWeight returns the weight (carrying penalty) of a loot item
 func LootWeight(loot *Loot) float64 {
 	baseWeight := map[LootType]float64{
-		LootCash:       2.0,
-		LootDocuments:  1.0,
-		LootJewelry:    0.5,
+		LootCash:        2.0,
+		LootDocuments:   1.0,
+		LootJewelry:     0.5,
 		LootElectronics: 5.0,
-		LootWeapon:     3.0,
+		LootWeapon:      3.0,
 	}
 	return baseWeight[loot.Type]
 }

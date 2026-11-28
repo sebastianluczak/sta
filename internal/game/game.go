@@ -70,8 +70,9 @@ type Game struct {
 	shake           float64 // How hard the camera is shaking after a nearby explosion, from 0 to 1.
 	helpTimer       float64 // Seconds left before the help card hides itself.
 	helpPinned      bool    // The player asked for the help card with H.
-	zoom            float64
-	resolution      int // Render scale: the screen is drawn at drive.Width*resolution by drive.Height*resolution.
+	zoom            float64 // Outdoor camera scale: 1 at rest, pulls back with speed.
+	interiorZoom    float64 // Indoor camera scale, eased toward the zoom that frames the building.
+	resolution      int     // Render scale: the screen is drawn at drive.Width*resolution by drive.Height*resolution.
 	ticks           int
 	hour            float64 // Time of day, 0 to 24.
 	timeSpeed       int     // Index into timeSpeeds.
@@ -154,6 +155,7 @@ func New() (*Game, error) {
 		menuFont:        menuFont,
 		mode:            screenMenu,
 		zoom:            1,
+		interiorZoom:    1,
 		hour:            startHour,
 		resolution:      defaultResolution,
 		isHeadlightsOn:  true,
@@ -354,6 +356,18 @@ func (g *Game) Update() error {
 	if g.mode == screenShop {
 		return g.updateShop()
 	}
+	if g.sim.InInterior() {
+		// Inside, I (or Escape) walks back out through the door and zooms the camera out again.
+		if inpututil.IsKeyJustPressed(ebiten.KeyI) || inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
+			g.sim.ExitInteriorToWorld()
+			return nil
+		}
+	} else if inpututil.IsKeyJustPressed(ebiten.KeyI) {
+		if entrance, ok := g.sim.InteriorNearby(); ok {
+			g.sim.EnterInteriorAt(entrance)
+		}
+		return nil
+	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
 		g.openMenu()
 		return nil
@@ -370,7 +384,7 @@ func (g *Game) Update() error {
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyR) {
 		g.sim.Reset()
-		g.zoom = 1
+		g.zoom, g.interiorZoom = 1, 1
 		g.playerDoor, g.wasOnFoot = 0, false
 		g.wallet = walletDisplay{shown: float64(g.sim.Coins())}
 		return nil
@@ -431,7 +445,15 @@ func (g *Game) Update() error {
 		g.startGame(true)
 		return nil
 	}
-	g.zoom = easeZoom(g.zoom, zoomForSpeed(g.sim.Viewpoint().Speed))
+	if g.sim.InInterior() {
+		// Fit the building rectangle: once the camera has settled it shows the whole interior.
+		screen := image.Rect(0, 0, drive.Width*g.resolution, drive.Height*g.resolution)
+		g.interiorZoom = easeZoom(g.interiorZoom, fitZoom(g.sim.InteriorBounds(), screen, g.resolution))
+		g.zoom = g.interiorZoom
+	} else {
+		g.zoom = easeZoom(g.zoom, zoomForSpeed(g.sim.Viewpoint().Speed))
+		g.interiorZoom = g.zoom
+	}
 	return nil
 }
 
@@ -442,6 +464,21 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	started := time.Now()
 	defer func() { g.perf.recordDraw(started, time.Since(started)) }()
 	g.counts = frameCounts{}
+	if interior := g.sim.CurrentInterior(); g.sim.InInterior() && interior != nil {
+		g.drawInterior(screen, interior)
+		switch g.mode {
+		case screenMenu:
+			g.drawMenu(screen)
+		case screenShop:
+			g.drawShop(screen)
+		default:
+			g.drawHUD(screen, skyAt(g.hour))
+			g.drawWasted(screen)
+			g.drawBusted(screen)
+		}
+		g.drawDebug(screen)
+		return
+	}
 	car := g.sim.Viewpoint()
 	isDriving := !g.sim.OnFoot()
 	sky := skyAt(g.hour)

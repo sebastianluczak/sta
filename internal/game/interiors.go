@@ -34,25 +34,36 @@ func newInteriorRenderer() *interiorRenderer {
 	}
 }
 
-// interiorView represents the camera state when inside an interior. centerX/centerY
-// is the world point at the middle of the screen; both the world-to-screen transform
-// and the culling rectangle use it.
+// interiorView is the camera for one frame indoors. worldX/worldY is the focal point, and centerX/centerY is
+// where that point lands on the screen (the same convention as the outdoor camera view). Zoom is animated by
+// camera.go so entering and leaving the building glides instead of cutting.
 type interiorView struct {
 	zoom             float64
-	centerX, centerY float64
+	centerX, centerY float64 // Screen position of the focal point.
+	worldX, worldY   float64 // World point in the middle of the screen.
 	visible          image.Rectangle
-	interior         *drive.Interior
 }
 
-// newInteriorView creates a camera view for indoor gameplay. Interiors use the
-// same whole-number magnification as the outdoor camera at a given render
-// resolution, and the camera follows the walker, clamped to the interior with
-// a little padding.
-func newInteriorView(interior *drive.Interior, playerX, playerY float64, screen image.Rectangle) interiorView {
+// fitZoom is the scale at which the whole footprint fits the screen. A small margin keeps the walls off the
+// screen edges. The scale is clamped so tiny buildings do not blow up into blurry art.
+func fitZoom(bounds image.Rectangle, screen image.Rectangle, resolution int) float64 {
+	if bounds.Empty() || screen.Empty() {
+		return 1
+	}
+	const margin = 0.9
+	fit := min(
+		float64(screen.Dx())/(float64(bounds.Dx())*margin),
+		float64(screen.Dy())/(float64(bounds.Dy())*margin),
+	)
+	return min(max(fit, 1), float64(resolution))
+}
+
+// newInteriorView frames the building and follows the walker inside it, clamping to the walls. At the moment of
+// entry zoom may still be the outdoor scale, in which case the camera stays centred on the building rather than
+// showing a corner of the map.
+func newInteriorView(interior *drive.Interior, playerX, playerY float64, screen image.Rectangle, zoom float64) interiorView {
 	const pad = 40
-	zoom := math.Max(1, math.Floor(float64(screen.Dy())/float64(drive.Height)))
-	centerX, centerY := float64(screen.Dx())/2, float64(screen.Dy())/2
-	halfW, halfH := centerX/zoom, centerY/zoom
+	halfW, halfH := float64(screen.Dx())/(2*zoom), float64(screen.Dy())/(2*zoom)
 
 	bounds := interior.Bounds
 	minX, minY := float64(bounds.Min.X)-pad, float64(bounds.Min.Y)-pad
@@ -60,35 +71,43 @@ func newInteriorView(interior *drive.Interior, playerX, playerY float64, screen 
 	worldX, worldY := playerX, playerY
 	if halfW*2 <= maxX-minX {
 		worldX = math.Max(minX+halfW, math.Min(maxX-halfW, worldX))
+	} else {
+		worldX = float64(bounds.Min.X + bounds.Dx()/2)
 	}
 	if halfH*2 <= maxY-minY {
 		worldY = math.Max(minY+halfH, math.Min(maxY-halfH, worldY))
+	} else {
+		worldY = float64(bounds.Min.Y + bounds.Dy()/2)
 	}
 
 	return interiorView{
-		zoom:     zoom,
-		centerX:  worldX,
-		centerY:  worldY,
-		visible:  image.Rect(int(worldX-halfW), int(worldY-halfH), int(worldX+halfW), int(worldY+halfH)),
-		interior: interior,
+		zoom:    zoom,
+		centerX: float64(screen.Dx()) / 2,
+		centerY: float64(screen.Dy()) / 2,
+		worldX:  worldX,
+		worldY:  worldY,
+		visible: image.Rect(int(worldX-halfW), int(worldY-halfH), int(worldX+halfW), int(worldY+halfH)),
 	}
+}
+
+// interiorTransform is the world-to-screen transform for an interior view.
+func interiorTransform(view interiorView) ebiten.GeoM {
+	var geo ebiten.GeoM
+	geo.Translate(-view.worldX, -view.worldY)
+	geo.Scale(view.zoom, view.zoom)
+	geo.Translate(view.centerX, view.centerY)
+	return geo
 }
 
 // drawInterior renders an interior space to the screen.
 // This is called instead of the normal outdoor draw pipeline when the player is inside.
 func (g *Game) drawInterior(screen *ebiten.Image, interior *drive.Interior) {
 	walker := g.sim.Walker()
-	playerX, playerY := walker.X, walker.Y
 
 	sky := skyAt(g.hour)
-	camera := newInteriorView(interior, playerX, playerY, screen.Bounds())
+	camera := newInteriorView(interior, walker.X, walker.Y, screen.Bounds(), g.interiorZoom)
 	filter := worldFilter(camera.zoom)
-
-	// Setup geometry matrix: convert world to screen, centred on the camera's world point.
-	var view ebiten.GeoM
-	view.Translate(-camera.centerX, -camera.centerY)
-	view.Scale(camera.zoom, camera.zoom)
-	view.Translate(float64(screen.Bounds().Dx())/2, float64(screen.Bounds().Dy())/2)
+	view := interiorTransform(camera)
 
 	// Vector shapes are drawn at native resolution into a layer that is then
 	// magnified with the same camera transform as the world sprites. Drawing them

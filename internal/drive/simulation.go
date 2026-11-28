@@ -2,6 +2,7 @@
 package drive
 
 import (
+	"image"
 	"math"
 	"math/rand/v2"
 )
@@ -101,6 +102,13 @@ type Simulation struct {
 	combatRng   *rand.Rand
 	hp          float64
 
+	// Interior gameplay state. The city owns its entrances; the simulation owns whichever room the player is in.
+	currentInterior *Interior
+	inInterior      bool
+	playerLoot      int
+	activeEntrance  *Entrance // The world door the player came in through, if any.
+	worldExit       image.Point
+
 	heat, unseen float64
 	spotted      bool // The police have found the player since the heat went up.
 	copsSee      bool
@@ -137,6 +145,7 @@ func New() *Simulation {
 func (s *Simulation) Reset() {
 	s.car = Car{X: 384, Y: 2*blockPitch + roadWidth/2}
 	s.onFoot = false
+	s.inInterior, s.currentInterior, s.activeEntrance = false, nil, nil
 	s.walker = Walker{}
 	s.carModel, s.carColour = PlayerModel, PlayerColour
 	s.carDamage, s.carFire = 0, 0
@@ -206,6 +215,12 @@ func (s *Simulation) Step(input Input) {
 		}
 	}
 	s.stepWeapons(input)
+	if s.inInterior && s.currentInterior != nil {
+		// Indoors the same keys walk around the rooms; traffic, sea and pedestrians stay outside.
+		s.stepWalker(input)
+		s.stepInterior()
+		return
+	}
 	if s.onFoot {
 		s.stepWalker(input)
 	} else {

@@ -88,7 +88,7 @@ func (g *Game) startGame(keepWallet bool) {
 	g.sparks = newSparkShower()
 	g.hour = startHour
 	g.timeSpeed = 0
-	g.zoom = 1
+	g.zoom, g.interiorZoom = 1, 1
 	g.shake = 0
 	g.shop = shopState{}
 	g.repairedFlash = 0

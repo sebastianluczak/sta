@@ -1,6 +1,7 @@
 package drive
 
 import (
+	"image"
 	"math"
 )
 
@@ -35,6 +36,12 @@ func (s *Simulation) OnFoot() bool { return s.onFoot }
 
 // Walker returns the player's pose on foot. It is only meaningful while OnFoot.
 func (s *Simulation) Walker() Walker { return s.walker }
+
+// InInterior reports whether the player is currently inside a building.
+func (s *Simulation) InInterior() bool { return s.inInterior }
+
+// CurrentInterior returns the interior the player is in, or nil when outdoors.
+func (s *Simulation) CurrentInterior() *Interior { return s.currentInterior }
 
 // Splashes returns the drinks spilled during the latest Step. The slice is only valid until the next Step.
 func (s *Simulation) Splashes() []Splash { return s.splashes }
@@ -234,6 +241,31 @@ func (s *Simulation) walkable(x, y float64) bool {
 	return true
 }
 
+// walkableInInterior reports whether a point is clear inside a building: within its footprint, in a room, and not
+// inside a fixture or a shut door. The entrance itself is always clear so the player can step away from the wall.
+func (s *Simulation) walkableInInterior(x, y float64, interior *Interior) bool {
+	if interior == nil {
+		return false
+	}
+	pos := image.Pt(int(x), int(y))
+	if !pos.In(interior.Bounds) {
+		return false
+	}
+	if pos.In(interior.Entrance) {
+		return true
+	}
+	room := interior.RoomAtPos(pos)
+	if room == nil || room.BlocksAt(pos) {
+		return false
+	}
+	for _, door := range room.Doors {
+		if !door.IsPassable() && pos.In(door.Bounds) {
+			return false
+		}
+	}
+	return true
+}
+
 // stepWalker moves the player on foot. The arrow keys mean north, south, east and west here, not throttle and steering.
 func (s *Simulation) stepWalker(input Input) {
 	dx, dy := float64(input.Steer), -float64(input.Throttle)
@@ -242,18 +274,25 @@ func (s *Simulation) stepWalker(input Input) {
 		return
 	}
 	step := walkSpeed * stepSeconds
-	if s.city.InSea(s.walker.X, s.walker.Y) {
+	inInterior := s.inInterior && s.currentInterior != nil
+	if !inInterior && s.city.InSea(s.walker.X, s.walker.Y) {
 		step *= wadeShare
 	}
 	dx, dy = dx/length*step, dy/length*step
 
+	walkable := s.walkable
+	if inInterior {
+		interior := s.currentInterior
+		walkable = func(x, y float64) bool { return s.walkableInInterior(x, y, interior) }
+	}
+
 	// Try each axis on its own so the walker slides along walls and cars instead of sticking to them.
 	moved := 0.0
-	if s.walkable(s.walker.X+dx, s.walker.Y) {
+	if walkable(s.walker.X+dx, s.walker.Y) {
 		s.walker.X += dx
 		moved += math.Abs(dx)
 	}
-	if s.walkable(s.walker.X, s.walker.Y+dy) {
+	if walkable(s.walker.X, s.walker.Y+dy) {
 		s.walker.Y += dy
 		moved += math.Abs(dy)
 	}

@@ -45,9 +45,9 @@ type LootItem struct {
 
 // Fixture is a physical object in the room (desk, counter, etc.) that can block movement/sight.
 type Fixture struct {
-	Bounds     image.Rectangle
+	Bounds      image.Rectangle
 	BlocksSight bool
-	Climbable  bool // Can player climb on it to reach higher areas?
+	Climbable   bool // Can player climb on it to reach higher areas?
 }
 
 // Interior represents a complete interior location (bank, store, etc.).
@@ -72,14 +72,14 @@ const (
 
 // GuardState represents a guard within the interior.
 type GuardState struct {
-	X, Y   float64 // Position in interior coordinates
-	Angle  float64 // Facing direction
-	State  GuardAIState
-	FOV    FOVCone
-	Speed  float64
-	Health int
-	Armed  bool
-	Route  []image.Point // Patrol waypoints
+	X, Y     float64 // Position in interior coordinates
+	Angle    float64 // Facing direction
+	State    GuardAIState
+	FOV      FOVCone
+	Speed    float64
+	Health   int
+	Armed    bool
+	Route    []image.Point // Patrol waypoints
 	RouteIdx int
 }
 
@@ -136,7 +136,7 @@ func (i *Interior) IsExitDoor(d *Door) bool {
 func NewGuard(x, y float64) *GuardState {
 	const guardFOVRange = 150.0
 	const guardFOVAngle = 1.2 // ~120 degrees total FOV
-	
+
 	return &GuardState{
 		X:      x,
 		Y:      y,
@@ -220,21 +220,21 @@ func (r *Room) FixtureBetween(start, end image.Point) bool {
 // MakeBank creates a bank interior with vault and security.
 func MakeBank(bounds image.Rectangle) *Interior {
 	interior := NewInterior(InteriorBank, bounds)
-	
+
 	// Entrance room
 	entrance := NewRoom(bounds.Inset(10), RoomEntrance)
 	entrance.AddDoor(NewDoor(image.Rect(bounds.Min.X+10, bounds.Min.Y, bounds.Min.X+40, bounds.Min.Y+32)))
 	interior.AddRoom(entrance)
-	
+
 	// Main hall with security cameras and counters
 	mainHall := NewRoom(image.Rect(bounds.Min.X, bounds.Min.Y+50, bounds.Max.X, bounds.Min.Y+150), RoomMainHall)
 	mainHall.AddDoor(NewDoor(image.Rect(bounds.Max.X-40, bounds.Min.Y+100, bounds.Max.X, bounds.Min.Y+120)))
 	interior.AddRoom(mainHall)
-	
+
 	// Security office
 	secOffice := NewRoom(image.Rect(bounds.Min.X+20, bounds.Min.Y+160, bounds.Min.X+120, bounds.Max.Y-20), RoomSecurityOffice)
 	interior.AddRoom(secOffice)
-	
+
 	// Vault
 	vault := NewRoom(image.Rect(bounds.Min.X+140, bounds.Min.Y+100, bounds.Min.X+280, bounds.Max.Y-20), RoomVault)
 	vault.AddLoot(LootItem{
@@ -245,17 +245,17 @@ func MakeBank(bounds image.Rectangle) *Interior {
 		Quantity: 1,
 	})
 	interior.AddRoom(vault)
-	
+
 	// Entrance area
 	interior.Entrance = image.Rect(bounds.Min.X+10, bounds.Min.Y, bounds.Min.X+40, bounds.Min.Y+32)
-	
+
 	return interior
 }
 
 // MakeStore creates a generic store interior.
 func MakeStore(bounds image.Rectangle) *Interior {
 	interior := NewInterior(InteriorStore, bounds)
-	
+
 	// Main sales floor
 	mainHall := NewRoom(bounds, RoomMainHall)
 	mainHall.AddDoor(NewDoor(image.Rect(bounds.Min.X, bounds.Min.Y+20, bounds.Min.X+40, bounds.Min.Y+60)))
@@ -267,8 +267,8 @@ func MakeStore(bounds image.Rectangle) *Interior {
 		Quantity: 1,
 	})
 	interior.AddRoom(mainHall)
-	
+
 	interior.Entrance = image.Rect(bounds.Min.X, bounds.Min.Y+20, bounds.Min.X+40, bounds.Min.Y+60)
-	
+
 	return interior
 }

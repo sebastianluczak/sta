@@ -4,16 +4,16 @@ import "image"
 
 // RobberyIntegration tracks robbery state within the active Simulation
 type RobberyIntegration struct {
-	IsActive          bool              // Player is currently in interior
-	CurrentInterior   *Interior         // The interior the player is exploring
-	CarryCapacity     *CarryCapacity    // Player's carrying limits
-	Alarm             *AlarmEscalation  // Interior alarm state
-	LootCarried       []*Loot           // Loot items the player has picked up
-	TimeInInterior    int64             // Ticks since entering interior
-	RobberyStarted    bool              // Player committed to robbery (triggered alarm or stole)
-	EscapeSuccessful  bool              // Player successfully exited with loot
-	TotalLootValue    int               // Total value of loot currently held
-	GuardsAlerted     int               // Count of guards actively chasing player
+	IsActive         bool             // Player is currently in interior
+	CurrentInterior  *Interior        // The interior the player is exploring
+	CarryCapacity    *CarryCapacity   // Player's carrying limits
+	Alarm            *AlarmEscalation // Interior alarm state
+	LootCarried      []*Loot          // Loot items the player has picked up
+	TimeInInterior   int64            // Ticks since entering interior
+	RobberyStarted   bool             // Player committed to robbery (triggered alarm or stole)
+	EscapeSuccessful bool             // Player successfully exited with loot
+	TotalLootValue   int              // Total value of loot currently held
+	GuardsAlerted    int              // Count of guards actively chasing player
 }
 
 // NewRobberyIntegration creates a new robbery integration tracker

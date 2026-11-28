@@ -360,11 +360,17 @@ func (h *hud) prompt() {
 		action = "GET IN"
 	case g.sim.OnFoot() && g.atShopDoor():
 		action = "GUN SHOP"
+	case g.sim.InInterior():
+		action = "LEAVE"
 	default:
 		return
 	}
 
-	capW := h.width("ENTER", h.label) + h.pad
+	key := "ENTER"
+	if _, atDoor := g.sim.InteriorNearby(); atDoor || g.sim.InInterior() {
+		key = "I"
+	}
+	capW := h.width(key, h.label) + h.pad
 	capH := h.label + h.pad
 	textW := h.width(action, h.clock)
 	width := 2*h.pad + capW + h.gap + textW
@@ -376,13 +382,14 @@ func (h *hud) prompt() {
 	capX, capY := x+h.pad, y+h.pad+(max(capH, h.clock)-capH)/2
 	fill(h.dst, rect(capX, capY, capW, capH), fade(hudBright, glow))
 	fill(h.dst, rect(capX, capY+capH-float64(2*h.u), capW, float64(2*h.u)), fade(hudDim, 1))
-	h.text("ENTER", h.label, capX+h.pad/2, capY+h.pad/2-float64(h.u), color.RGBA{R: 14, G: 18, B: 30, A: 255})
+	h.text(key, h.label, capX+h.pad/2, capY+h.pad/2-float64(h.u), color.RGBA{R: 14, G: 18, B: 30, A: 255})
 	h.text(action, h.clock, capX+capW+h.gap, y+h.pad+(max(capH, h.clock)-h.clock)/2, hudBright)
 }
 
 var helpLines = [...][2]string{
 	{"WASD / ARROWS", "MOVE"},
 	{"ENTER / F", "GET IN / OUT"},
+	{"I", "ENTER / LEAVE BUILDING"},
 	{"SPACE", "FIRE"},
 	{"TAB / 1-3", "WEAPON"},
 	{"L", "LIGHTS"},

@@ -95,6 +95,8 @@ type City struct {
 	Bridges  []image.Rectangle // Road decks between the water segments they span.
 	Poles    []Pole
 	Nodes    []Node // Sidewalk graph for pedestrians; water lots have no links.
+
+	Entrances []Entrance // Doors into buildings; built once with the city.
 }
 
 func newCity() City {
@@ -122,6 +124,7 @@ func newCity() City {
 			city.Blocks = append(city.Blocks, makeBlock(col, row, submerged))
 		}
 	}
+	city.Entrances = newEntrances(city)
 	if shop := city.Blocks[gunRow*columns+gunCol]; shop.Kind == BlockGunShop {
 		city.Shops = append(city.Shops, Shop{Kind: ShopGuns, Door: image.Rect(84, 26, 108, 48).Add(shop.Lot.Min)})
 	}

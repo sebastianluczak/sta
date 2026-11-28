@@ -10,16 +10,6 @@ import (
 	"github.com/sabre-internal/personal.sebastian-luczak1-ctr/sta/internal/drive"
 )
 
-// interiorTransform mirrors the world-to-screen transform drawInterior builds from
-// the view camera and screen bounds.
-func interiorTransform(view interiorView, screen image.Rectangle) (ebiten.GeoM, ebiten.Filter) {
-	var g ebiten.GeoM
-	g.Translate(-view.centerX, -view.centerY)
-	g.Scale(view.zoom, view.zoom)
-	g.Translate(float64(screen.Dx())/2, float64(screen.Dy())/2)
-	return g, worldFilter(view.zoom)
-}
-
 // TestInteriorGeometryIsMagnified verifies the vector floor is drawn at native
 // resolution and then scaled with the camera, rather than drawn tiny at raw world
 // coordinates directly onto the full-resolution screen.
@@ -29,12 +19,13 @@ func TestInteriorGeometryIsMagnified(t *testing.T) {
 	const resolution = 4
 	interior := drive.DetailedBank(image.Rect(0, 0, 400, 400))
 	screen := image.Rect(0, 0, drive.Width*resolution, drive.Height*resolution)
-	view := newInteriorView(interior, 200, 200, screen)
-	g, _ := interiorTransform(view, screen)
+	zoom := fitZoom(interior.Bounds, screen, resolution)
+	view := newInteriorView(interior, 200, 200, screen, zoom)
+	geo := interiorTransform(view)
 
-	// World point (300, 200) is 100 px right of the camera centre. At 4x zoom
-	// it must land 400 px right of the screen centre, not 100 px.
-	x, _ := g.Apply(300, 200)
+	// World point (300, 200) is 100 px right of the camera centre. At the fit zoom
+	// it must land that much further right of the screen centre, magnified.
+	x, _ := geo.Apply(300, 200)
 	want := float64(screen.Dx())/2 + 100*view.zoom
 	if math.Abs(x-want) > 0.01 {
 		t.Errorf("world point at +100 drawn at x=%.1f, want %.1f (zoom %.1f)", x, want, view.zoom)
@@ -48,15 +39,43 @@ func TestInteriorViewFramesWalker(t *testing.T) {
 	for _, resolution := range []int{minResolution, defaultResolution} {
 		t.Run(fmt.Sprintf("resolution %d", resolution), func(t *testing.T) {
 			screen := image.Rect(0, 0, drive.Width*resolution, drive.Height*resolution)
-			view := newInteriorView(interior, 200, 200, screen)
-			g, _ := interiorTransform(view, screen)
-			x, y := g.Apply(200, 200)
+			zoom := float64(resolution)
+			view := newInteriorView(interior, 200, 200, screen, zoom)
+			geo := interiorTransform(view)
+			x, y := geo.Apply(200, 200)
 			wantX, wantY := float64(screen.Dx())/2, float64(screen.Dy())/2
 			if math.Abs(x-wantX) > 1 || math.Abs(y-wantY) > 1 {
 				t.Errorf("walker drawn at (%.1f, %.1f), want screen centre (%.1f, %.1f)", x, y, wantX, wantY)
 			}
-			if view.zoom != float64(resolution) {
+			if view.zoom != zoom {
 				t.Errorf("zoom %.1f, want %d", view.zoom, resolution)
+			}
+		})
+	}
+}
+
+// TestFitZoomFramesBuilding checks that the camera fits a building's whole footprint on screen.
+func TestFitZoomFramesBuilding(t *testing.T) {
+	t.Parallel()
+
+	screen := image.Rect(0, 0, drive.Width*defaultResolution, drive.Height*defaultResolution)
+	cases := []struct {
+		name, msg string
+		rect      image.Rectangle
+		min, max  float64
+	}{
+		{name: "small downtown building", rect: image.Rect(0, 0, 65, 110), min: 1, max: float64(defaultResolution)},
+		{name: "big warehouse", rect: image.Rect(0, 0, 155, 147), min: 1, max: float64(defaultResolution)},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			zoom := fitZoom(tt.rect, screen, defaultResolution)
+			if zoom < tt.min || zoom > tt.max {
+				t.Errorf("fitZoom(%v) = %.2f, want between %.2f and %.2f", tt.rect, zoom, tt.min, tt.max)
+			}
+			// The footprint must fit inside the screen at this scale.
+			if float64(tt.rect.Dx())*zoom > float64(screen.Dx()) || float64(tt.rect.Dy())*zoom > float64(screen.Dy()) {
+				t.Errorf("zoom %.2f does not fit %v on %v", zoom, tt.rect, screen)
 			}
 		})
 	}
@@ -79,18 +98,19 @@ func TestInteriorView(t *testing.T) {
 		wantY   float64
 	}{
 		{name: "centered in interior", playerX: 50, playerY: 50, wantX: 50, wantY: 50},
-		{name: "edge of interior", playerX: 10, playerY: 10, wantX: 10, wantY: 50},
+		// The 320x180 screen is wider than this 100x100 room at zoom 1, so the whole
+		// building is framed and the camera stops following the walker at the edge.
+		{name: "edge of interior", playerX: 10, playerY: 10, wantX: 50, wantY: 50},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			screen := image.Rect(0, 0, 320, 180)
-			view := newInteriorView(interior, tt.playerX, tt.playerY, screen)
+			view := newInteriorView(interior, tt.playerX, tt.playerY, screen, 1)
 
-			// The camera follows the walker when it fits, otherwise it stops at the
-			// clamped world position. In both cases it is a world position, not a screen one.
-			if view.centerX != tt.wantX || view.centerY != tt.wantY {
-				t.Errorf("camera world centre = (%.1f, %.1f), want (%.1f, %.1f)", view.centerX, view.centerY, tt.wantX, tt.wantY)
+			// The camera follows the walker when it fits, otherwise it centres on the building.
+			if view.worldX != tt.wantX || view.worldY != tt.wantY {
+				t.Errorf("camera world centre = (%.1f, %.1f), want (%.1f, %.1f)", view.worldX, view.worldY, tt.wantX, tt.wantY)
 			}
 			if view.zoom != 1 {
 				t.Errorf("zoom %.2f, want 1", view.zoom)
@@ -262,8 +282,8 @@ func BenchmarkInteriorViewCreation(b *testing.B) {
 	screen := image.Rect(0, 0, 320, 180)
 
 	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		_ = newInteriorView(interior, 250, 250, screen)
+	for b.Loop() {
+		_ = newInteriorView(interior, 250, 250, screen, 2)
 	}
 }
 

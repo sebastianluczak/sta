@@ -42,7 +42,7 @@ func (t *InteriorTransition) IsPlayerNearEntry(playerX, playerY float64) bool {
 	dx := playerX - t.WorldX
 	dy := playerY - t.WorldY
 	distSq := dx*dx + dy*dy // No sqrt for performance
-	return distSq <= 20*20   // 20 pixel radius (inclusive)
+	return distSq <= 20*20  // 20 pixel radius (inclusive)
 }
 
 // CanEnter checks if player can enter this interior.
