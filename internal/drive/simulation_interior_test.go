@@ -46,7 +46,7 @@ func TestGuardIdleDetectsPlayerWhenVisible(t *testing.T) {
 		{
 			name:     "player close but behind",
 			playerX:  40, playerY: 50,
-			wantSeen: true, // Looking right (angle 0), behind is to the left
+			wantSeen: false, // Guard faces right (angle 0), player is to left
 		},
 	}
 
