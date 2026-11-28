@@ -2,8 +2,11 @@
 
 A spiritual successor for Grand Theft Auto I and II.
 
-.First playable version of STA
-image::image.png[]
+.First playable version of STA - daytime beach environment
+image::day_beach.png[]
+
+.Nighttime chaos in STA showing dynamic lighting and debug HUD
+image::night_chaos.png[]
 
 == Features
 
