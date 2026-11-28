@@ -2,6 +2,9 @@
 
 A spiritual successor for Grand Theft Auto I and II.
 
+.First playable version of STA
+image::image.png[]
+
 == Features
 
 * Open-world gameplay

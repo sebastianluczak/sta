@@ -1,3 +1,7 @@
 bin/
 .direnv
 .devenv
+.agents
+.claude
+agent/
+skills-lock.json
