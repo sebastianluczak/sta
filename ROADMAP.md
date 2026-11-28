@@ -8,6 +8,13 @@
 
 The game has a first playable build with core mechanics implemented. The architecture separates simulation (`internal/drive`) from rendering (`internal/game`), allowing deterministic testing of game logic.
 
+**Interior System MVP:** ✅ **Mostly Complete** (Phases 1-9 Part 2)
+- 100+ interior-system tests passing (FOV, doors, transitions, guards, layouts, robbery)
+- Guard AI with 5-state machine and patrol routes
+- 4 detailed interior layouts (Bank, Store, Bar, Office)
+- Robbery mechanics with loot carrying and alarm escalation
+- Next: Rendering integration and Simulation layer wiring
+
 ---
 
 ## ✅ Completed Features
@@ -115,18 +122,24 @@ The game has a first playable build with core mechanics implemented. The archite
   - [x] State machine (Idle→Patrolling→Investigating→Engaging)
   - [x] Firing mechanics and accuracy modeling
   - [x] Noise reaction and alert propagation
-- [ ] Bank interior (Phase 6)
-  - [ ] Layout and design (vaults, corridors, security office)
-  - [ ] Guard/security placement refinement
-  - [ ] Vault mechanics and opening sequences
-- [ ] Store interiors (Phase 7)
-  - [ ] Interior templates (repeatable layouts)
-  - [ ] NPC placement inside (workers, customers, security)
-  - [ ] Tight corridors and tactical cover points
-- [ ] Robbery mechanics (Phase 9)
+- [x] Detailed interior layouts (Phase 6-7)
+  - [x] DetailedBank: vault room, security office, main hall with varied loot
+  - [x] DetailedStore: backroom, counter, stockroom with retail loot
+  - [x] BarInterior: backroom, main floor, vault area with bar loot
+  - [x] OfficeInterior: reception, corridor, office with documents/cash
+  - [x] Multiple guard positions with realistic FOV (80-200px range)
+  - [x] Varied loot distribution by room
+  - [x] Strategic entrance/exit door placement
+- [x] Robbery mechanics (Phase 9 - Part 1-2)
+  - [x] Carry capacity system with weight-based speed penalties
+  - [x] LootType enum and loot value/weight calculations
+  - [x] AlarmEscalation with guard detection and police response
+  - [x] RobberyTrigger system (8 trigger types)
+  - [x] EscapeVerification with guard-blocking detection
+  - [x] RobberyIntegration tracker for in-progress heists
+  - [x] Police arrival timing (200-300 ticks based on trigger type)
+  - [x] Loot pickup/drop mechanics with capacity limits
   - [ ] Stealth vs. loud approach (non-lethal vs. combat)
-  - [ ] Alarms and detection (triggers wanted level)
-  - [ ] Loot collection and carrying (affects movement speed)
   - [ ] Escape sequence (reach exit with loot)
 - [ ] Interior rendering (Phase 10)
   - [ ] Camera adjustment for indoor spaces
