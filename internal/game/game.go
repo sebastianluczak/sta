@@ -378,7 +378,7 @@ func (g *Game) Update() error {
 
 	// Debug: Press I to enter a test interior
 	if inpututil.IsKeyJustPressed(ebiten.KeyI) {
-		testInterior := drive.MakeBank(image.Rect(0, 0, 400, 400))
+		testInterior := drive.DetailedBank(image.Rect(0, 0, 400, 400))
 		g.sim.EnterInterior(testInterior)
 	}
 

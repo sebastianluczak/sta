@@ -1,6 +1,7 @@
 package game
 
 import (
+	"fmt"
 	"image"
 	"image/color"
 	"math"
@@ -26,16 +27,16 @@ func newInteriorRenderer() *interiorRenderer {
 	return &interiorRenderer{
 		wallSprites:    make(map[drive.InteriorKind]*ebiten.Image),
 		floorSprites:   make(map[drive.InteriorKind]*ebiten.Image),
-		wallColor:      color.RGBA{R: 60, G: 60, B: 60, A: 255},     // Dark grey walls
-		floorColor:     color.RGBA{R: 100, G: 100, B: 100, A: 255},  // Medium grey floors
+		wallColor:      color.RGBA{R: 60, G: 60, B: 60, A: 255},    // Dark grey walls
+		floorColor:     color.RGBA{R: 100, G: 100, B: 100, A: 255}, // Medium grey floors
 		shadowDistance: 4,
-		fogColor:       color.RGBA{R: 20, G: 20, B: 20, A: 100},     // Semi-transparent darkness
+		fogColor:       color.RGBA{R: 20, G: 20, B: 20, A: 100}, // Semi-transparent darkness
 	}
 }
 
-// interiorView represents the camera state when inside an interior.
-// It differs from outdoor camera in that it doesn't follow speed-based zoom
-// and has tighter camera bounds aligned to room geometry.
+// interiorView represents the camera state when inside an interior. centerX/centerY
+// is the world point at the middle of the screen; both the world-to-screen transform
+// and the culling rectangle use it.
 type interiorView struct {
 	zoom             float64
 	centerX, centerY float64
@@ -43,45 +44,32 @@ type interiorView struct {
 	interior         *drive.Interior
 }
 
-// newInteriorView creates a camera view for indoor gameplay.
-// The zoom is constant (1.0 for interior), centered on the player position,
-// but constrained to the bounds of the current room + padding.
+// newInteriorView creates a camera view for indoor gameplay. Interiors use the
+// same whole-number magnification as the outdoor camera at a given render
+// resolution, and the camera follows the walker, clamped to the interior with
+// a little padding.
 func newInteriorView(interior *drive.Interior, playerX, playerY float64, screen image.Rectangle) interiorView {
-	const zoom = 1.0
 	const pad = 40
+	zoom := math.Max(1, math.Floor(float64(screen.Dy())/float64(drive.Height)))
 	centerX, centerY := float64(screen.Dx())/2, float64(screen.Dy())/2
 	halfW, halfH := centerX/zoom, centerY/zoom
 
-	// Clamp camera to interior bounds with padding
-	minX := interior.Bounds.Min.X - pad
-	minY := interior.Bounds.Min.Y - pad
-	maxX := interior.Bounds.Max.X + pad
-	maxY := interior.Bounds.Max.Y + pad
-
-	camX := playerX
-	camY := playerY
-
-	if camX-halfW < float64(minX) {
-		camX = float64(minX) + halfW
+	bounds := interior.Bounds
+	minX, minY := float64(bounds.Min.X)-pad, float64(bounds.Min.Y)-pad
+	maxX, maxY := float64(bounds.Max.X)+pad, float64(bounds.Max.Y)+pad
+	worldX, worldY := playerX, playerY
+	if halfW*2 <= maxX-minX {
+		worldX = math.Max(minX+halfW, math.Min(maxX-halfW, worldX))
 	}
-	if camX+halfW > float64(maxX) {
-		camX = float64(maxX) - halfW
-	}
-	if camY-halfH < float64(minY) {
-		camY = float64(minY) + halfH
-	}
-	if camY+halfH > float64(maxY) {
-		camY = float64(maxY) - halfH
+	if halfH*2 <= maxY-minY {
+		worldY = math.Max(minY+halfH, math.Min(maxY-halfH, worldY))
 	}
 
 	return interiorView{
-		zoom:    zoom,
-		centerX: centerX,
-		centerY: centerY,
-		visible: image.Rect(
-			int(camX-halfW), int(camY-halfH),
-			int(camX+halfW), int(camY+halfH),
-		),
+		zoom:     zoom,
+		centerX:  worldX,
+		centerY:  worldY,
+		visible:  image.Rect(int(worldX-halfW), int(worldY-halfH), int(worldX+halfW), int(worldY+halfH)),
 		interior: interior,
 	}
 }
@@ -96,26 +84,25 @@ func (g *Game) drawInterior(screen *ebiten.Image, interior *drive.Interior) {
 	camera := newInteriorView(interior, playerX, playerY, screen.Bounds())
 	filter := worldFilter(camera.zoom)
 
-	// Setup geometry matrix: convert world to screen
+	// Setup geometry matrix: convert world to screen, centred on the camera's world point.
 	var view ebiten.GeoM
-	view.Translate(-playerX, -playerY)
+	view.Translate(-camera.centerX, -camera.centerY)
 	view.Scale(camera.zoom, camera.zoom)
-	view.Translate(camera.centerX, camera.centerY)
+	view.Translate(float64(screen.Bounds().Dx())/2, float64(screen.Bounds().Dy())/2)
 
-	// Draw floor
-	g.drawInteriorFloor(screen, interior, view, filter, sky)
-
-	// Draw walls
-	g.drawInteriorWalls(screen, interior, view, filter, sky)
-
-	// Draw doors (interactive exits)
-	g.drawInteriorDoors(screen, interior, view, filter, sky)
-
-	// Draw loot items
-	g.drawInteriorLoot(screen, interior, view, filter, sky)
-
-	// Draw guards and their FOV indicators (debug)
-	g.drawInteriorGuards(screen, interior, view, filter, sky)
+	// Vector shapes are drawn at native resolution into a layer that is then
+	// magnified with the same camera transform as the world sprites. Drawing them
+	// directly at full screen resolution would leave a 400px room tiny in the
+	// corner of a 1536px frame.
+	// The layer spans the camera's visible world area so walls are never clipped
+	// when the interior is larger than one native screen.
+	layerW := max(drive.Width, camera.visible.Max.X)
+	layerH := max(drive.Height, camera.visible.Max.Y)
+	layer := ebiten.NewImage(layerW, layerH)
+	g.drawInteriorGeometry(layer, interior, sky)
+	opts := ebiten.DrawImageOptions{GeoM: view, Filter: filter}
+	screen.DrawImage(layer, &opts)
+	layer.Dispose()
 
 	// Draw the player (walker)
 	g.drawWalker(screen, view, filter)
@@ -131,8 +118,17 @@ func (g *Game) drawInterior(screen *ebiten.Image, interior *drive.Interior) {
 	g.drawInteriorHUD(screen, interior, walker, sky)
 }
 
+// drawInteriorGeometry draws the vector shapes of an interior at native resolution.
+func (g *Game) drawInteriorGeometry(dst *ebiten.Image, interior *drive.Interior, sky skyState) {
+	g.drawInteriorFloor(dst, interior, sky)
+	g.drawInteriorWalls(dst, interior, sky)
+	g.drawInteriorDoors(dst, interior, sky)
+	g.drawInteriorLoot(dst, interior, sky)
+	g.drawInteriorGuards(dst, interior, sky)
+}
+
 // drawInteriorFloor renders the floor of an interior space.
-func (g *Game) drawInteriorFloor(screen *ebiten.Image, interior *drive.Interior, view ebiten.GeoM, filter ebiten.Filter, sky skyState) {
+func (g *Game) drawInteriorFloor(screen *ebiten.Image, interior *drive.Interior, sky skyState) {
 	// Fill the entire interior bounds with floor color
 	w := interior.Bounds.Dx()
 	h := interior.Bounds.Dy()
@@ -152,7 +148,7 @@ func (g *Game) drawInteriorFloor(screen *ebiten.Image, interior *drive.Interior,
 }
 
 // drawInteriorWalls renders the walls of an interior space, including room separators.
-func (g *Game) drawInteriorWalls(screen *ebiten.Image, interior *drive.Interior, view ebiten.GeoM, filter ebiten.Filter, sky skyState) {
+func (g *Game) drawInteriorWalls(screen *ebiten.Image, interior *drive.Interior, sky skyState) {
 	const wallThickness = 2
 
 	tint := propTint(sky)
@@ -211,7 +207,7 @@ func (g *Game) drawWallWithDoors(screen *ebiten.Image, x, y, w, h float32, room 
 }
 
 // drawInteriorDoors renders all doors (exits) in an interior.
-func (g *Game) drawInteriorDoors(screen *ebiten.Image, interior *drive.Interior, view ebiten.GeoM, filter ebiten.Filter, sky skyState) {
+func (g *Game) drawInteriorDoors(screen *ebiten.Image, interior *drive.Interior, sky skyState) {
 	tint := propTint(sky)
 
 	for i := 0; i < len(interior.Rooms); i++ {
@@ -242,7 +238,7 @@ func (g *Game) drawInteriorDoors(screen *ebiten.Image, interior *drive.Interior,
 }
 
 // drawInteriorLoot renders loot items in the interior.
-func (g *Game) drawInteriorLoot(screen *ebiten.Image, interior *drive.Interior, view ebiten.GeoM, filter ebiten.Filter, sky skyState) {
+func (g *Game) drawInteriorLoot(screen *ebiten.Image, interior *drive.Interior, sky skyState) {
 	tint := propTint(sky)
 	lootColor := color.RGBA{R: 255, G: 215, B: 0, A: 255} // Gold
 
@@ -267,7 +263,7 @@ func (g *Game) drawInteriorLoot(screen *ebiten.Image, interior *drive.Interior, 
 }
 
 // drawInteriorGuards renders guards and their field-of-view cones in debug mode.
-func (g *Game) drawInteriorGuards(screen *ebiten.Image, interior *drive.Interior, view ebiten.GeoM, filter ebiten.Filter, sky skyState) {
+func (g *Game) drawInteriorGuards(screen *ebiten.Image, interior *drive.Interior, sky skyState) {
 	tint := propTint(sky)
 	guardColor := color.RGBA{R: 200, G: 50, B: 50, A: 200} // Red guards
 
@@ -309,39 +305,23 @@ func (g *Game) drawGuardFOV(screen *ebiten.Image, guard *drive.GuardState, inter
 
 // drawInteriorHUD renders interior-specific HUD elements.
 func (g *Game) drawInteriorHUD(screen *ebiten.Image, interior *drive.Interior, walker drive.Walker, sky skyState) {
-	const textSize = 1.0 // Font size in units
-	hudY := 10.0
+	h := g.newHUD(screen, sky)
+	x, y := h.margin, h.margin
 
-	// Show current interior name
-	name := interiorKindName(interior.Kind)
-	g.drawTextAt(screen, name, textSize, 10, hudY, color.White)
+	line := func(text string) {
+		h.text(text, h.label, x, y, hudBright)
+		y += h.label + h.pad
+	}
 
-	hudY += 12
-
-	// Show alarm level if applicable
+	line(interiorKindName(interior.Kind))
 	alarmText := "Alarm: Idle"
 	if int(interior.Alarm) > 0 {
 		alarmText = "Alarm: " + alarmStateName(interior.Alarm)
 	}
-	g.drawTextAt(screen, alarmText, textSize, 10, hudY, color.White)
-
-	hudY += 12
-
-	// Show number of guards
-	guardCount := len(interior.Guards)
-	guardStr := string(rune('0' + rune(guardCount)))
-	g.drawTextAt(screen, "Guards: "+guardStr, textSize, 10, hudY, color.White)
-
-	hudY += 12
-
-	// Show current room if available
-	for i := 0; i < len(interior.Rooms); i++ {
-		room := &interior.Rooms[i]
-		if room.Bounds.Min.X <= int(walker.X) && int(walker.X) < room.Bounds.Max.X &&
-			room.Bounds.Min.Y <= int(walker.Y) && int(walker.Y) < room.Bounds.Max.Y {
-			g.drawTextAt(screen, "Room: "+roomKindName(room.Kind), textSize, 10, hudY, color.White)
-			break
-		}
+	line(alarmText)
+	line(fmt.Sprintf("Guards: %d", len(interior.Guards)))
+	if room := interior.RoomAtPos(image.Pt(int(walker.X), int(walker.Y))); room != nil {
+		line("Room: " + roomKindName(room.Kind))
 	}
 }
 

@@ -143,6 +143,7 @@ func New() *Simulation {
 func (s *Simulation) Reset() {
 	s.car = Car{X: 384, Y: 2*blockPitch + roadWidth/2}
 	s.onFoot = false
+	s.inInterior, s.currentInterior = false, nil
 	s.walker = Walker{}
 	s.carModel, s.carColour = PlayerModel, PlayerColour
 	s.carDamage, s.carFire = 0, 0
@@ -205,7 +206,9 @@ func (s *Simulation) Step(input Input) {
 		s.car.Speed = 0
 	}
 	if input.Use {
-		if s.onFoot {
+		if s.inInterior {
+			s.ExitInterior()
+		} else if s.onFoot {
 			s.getIn()
 		} else {
 			s.getOut()
@@ -217,6 +220,12 @@ func (s *Simulation) Step(input Input) {
 	} else {
 		s.driveCar(input)
 	}
+
+	// Step interior simulation when inside an interior
+	if s.inInterior && s.currentInterior != nil {
+		s.stepInterior()
+	}
+
 	s.stepPedestrians()
 	for i := range s.spills {
 		s.spills[i].Age += stepSeconds

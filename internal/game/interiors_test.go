@@ -1,12 +1,66 @@
 package game
 
 import (
+	"fmt"
 	"image"
+	"math"
 	"testing"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/sabre-internal/personal.sebastian-luczak1-ctr/sta/internal/drive"
 )
+
+// interiorTransform mirrors the world-to-screen transform drawInterior builds from
+// the view camera and screen bounds.
+func interiorTransform(view interiorView, screen image.Rectangle) (ebiten.GeoM, ebiten.Filter) {
+	var g ebiten.GeoM
+	g.Translate(-view.centerX, -view.centerY)
+	g.Scale(view.zoom, view.zoom)
+	g.Translate(float64(screen.Dx())/2, float64(screen.Dy())/2)
+	return g, worldFilter(view.zoom)
+}
+
+// TestInteriorGeometryIsMagnified verifies the vector floor is drawn at native
+// resolution and then scaled with the camera, rather than drawn tiny at raw world
+// coordinates directly onto the full-resolution screen.
+func TestInteriorGeometryIsMagnified(t *testing.T) {
+	t.Parallel()
+
+	const resolution = 4
+	interior := drive.DetailedBank(image.Rect(0, 0, 400, 400))
+	screen := image.Rect(0, 0, drive.Width*resolution, drive.Height*resolution)
+	view := newInteriorView(interior, 200, 200, screen)
+	g, _ := interiorTransform(view, screen)
+
+	// World point (300, 200) is 100 px right of the camera centre. At 4x zoom
+	// it must land 400 px right of the screen centre, not 100 px.
+	x, _ := g.Apply(300, 200)
+	want := float64(screen.Dx())/2 + 100*view.zoom
+	if math.Abs(x-want) > 0.01 {
+		t.Errorf("world point at +100 drawn at x=%.1f, want %.1f (zoom %.1f)", x, want, view.zoom)
+	}
+}
+
+func TestInteriorViewFramesWalker(t *testing.T) {
+	t.Parallel()
+
+	interior := drive.DetailedBank(image.Rect(0, 0, 400, 400))
+	for _, resolution := range []int{minResolution, defaultResolution} {
+		t.Run(fmt.Sprintf("resolution %d", resolution), func(t *testing.T) {
+			screen := image.Rect(0, 0, drive.Width*resolution, drive.Height*resolution)
+			view := newInteriorView(interior, 200, 200, screen)
+			g, _ := interiorTransform(view, screen)
+			x, y := g.Apply(200, 200)
+			wantX, wantY := float64(screen.Dx())/2, float64(screen.Dy())/2
+			if math.Abs(x-wantX) > 1 || math.Abs(y-wantY) > 1 {
+				t.Errorf("walker drawn at (%.1f, %.1f), want screen centre (%.1f, %.1f)", x, y, wantX, wantY)
+			}
+			if view.zoom != float64(resolution) {
+				t.Errorf("zoom %.1f, want %d", view.zoom, resolution)
+			}
+		})
+	}
+}
 
 func TestInteriorView(t *testing.T) {
 	interior := &drive.Interior{
@@ -18,42 +72,28 @@ func TestInteriorView(t *testing.T) {
 	}
 
 	tests := []struct {
-		name     string
-		playerX  float64
-		playerY  float64
-		screenW  int
-		screenH  int
-		wantZoom float64
+		name    string
+		playerX float64
+		playerY float64
+		wantX   float64
+		wantY   float64
 	}{
-		{
-			name:     "centered in interior",
-			playerX:  50, playerY: 50,
-			screenW: 320, screenH: 180,
-			wantZoom: 1.0,
-		},
-		{
-			name:     "edge of interior",
-			playerX:  10, playerY: 10,
-			screenW: 320, screenH: 180,
-			wantZoom: 1.0,
-		},
+		{name: "centered in interior", playerX: 50, playerY: 50, wantX: 50, wantY: 50},
+		{name: "edge of interior", playerX: 10, playerY: 10, wantX: 10, wantY: 50},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			screen := image.Rect(0, 0, tt.screenW, tt.screenH)
+			screen := image.Rect(0, 0, 320, 180)
 			view := newInteriorView(interior, tt.playerX, tt.playerY, screen)
 
-			if view.zoom != tt.wantZoom {
-				t.Errorf("zoom mismatch: got %v, want %v", view.zoom, tt.wantZoom)
+			// The camera follows the walker when it fits, otherwise it stops at the
+			// clamped world position. In both cases it is a world position, not a screen one.
+			if view.centerX != tt.wantX || view.centerY != tt.wantY {
+				t.Errorf("camera world centre = (%.1f, %.1f), want (%.1f, %.1f)", view.centerX, view.centerY, tt.wantX, tt.wantY)
 			}
-
-			// Camera should be centered on screen (approximately)
-			if view.centerX != float64(tt.screenW)/2 {
-				t.Errorf("centerX mismatch: got %v, want %v", view.centerX, float64(tt.screenW)/2)
-			}
-			if view.centerY != float64(tt.screenH)/2 {
-				t.Errorf("centerY mismatch: got %v, want %v", view.centerY, float64(tt.screenH)/2)
+			if view.zoom != 1 {
+				t.Errorf("zoom %.2f, want 1", view.zoom)
 			}
 		})
 	}
@@ -61,29 +101,29 @@ func TestInteriorView(t *testing.T) {
 
 func TestInteriorColorConversion(t *testing.T) {
 	tests := []struct {
-		name       string
-		tintR      float32
-		tintG      float32
-		tintB      float32
-		baseColor  uint8
-		expectMin  uint8
-		expectMax  uint8
+		name      string
+		tintR     float32
+		tintG     float32
+		tintB     float32
+		baseColor uint8
+		expectMin uint8
+		expectMax uint8
 	}{
 		{
-			name:      "day light (full tint)",
-			tintR:     1.0, tintG: 1.0, tintB: 1.0,
+			name:  "day light (full tint)",
+			tintR: 1.0, tintG: 1.0, tintB: 1.0,
 			baseColor: 100,
 			expectMin: 95, expectMax: 105, // Allow small floating point errors
 		},
 		{
-			name:      "night (half tint)",
-			tintR:     0.5, tintG: 0.5, tintB: 0.5,
+			name:  "night (half tint)",
+			tintR: 0.5, tintG: 0.5, tintB: 0.5,
 			baseColor: 100,
 			expectMin: 45, expectMax: 55,
 		},
 		{
-			name:      "zero tint (complete darkness)",
-			tintR:     0.0, tintG: 0.0, tintB: 0.0,
+			name:  "zero tint (complete darkness)",
+			tintR: 0.0, tintG: 0.0, tintB: 0.0,
 			baseColor: 100,
 			expectMin: 0, expectMax: 5,
 		},

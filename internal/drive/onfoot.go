@@ -1,6 +1,7 @@
 package drive
 
 import (
+	"image"
 	"math"
 )
 
@@ -240,6 +241,29 @@ func (s *Simulation) walkable(x, y float64) bool {
 	return true
 }
 
+// walkableInInterior reports whether a point is walkable within an interior space.
+// The player must stay inside the interior and clear of fixtures and shut doors;
+// the entrance is always clear so the player can step away from the doorway.
+func (s *Simulation) walkableInInterior(x, y float64, interior *Interior) bool {
+	if interior == nil || !image.Pt(int(x), int(y)).In(interior.Bounds) {
+		return false
+	}
+	pos := image.Pt(int(x), int(y))
+	if pos.In(interior.Entrance) {
+		return true
+	}
+	room := interior.RoomAtPos(pos)
+	if room == nil || room.BlocksAt(pos) {
+		return false
+	}
+	for _, door := range room.Doors {
+		if !door.IsPassable() && pos.In(door.Bounds) {
+			return false
+		}
+	}
+	return true
+}
+
 // stepWalker moves the player on foot. The arrow keys mean north, south, east and west here, not throttle and steering.
 func (s *Simulation) stepWalker(input Input) {
 	dx, dy := float64(input.Steer), -float64(input.Throttle)
@@ -248,18 +272,25 @@ func (s *Simulation) stepWalker(input Input) {
 		return
 	}
 	step := walkSpeed * stepSeconds
-	if s.city.InSea(s.walker.X, s.walker.Y) {
+	inInterior := s.inInterior && s.currentInterior != nil
+	if !inInterior && s.city.InSea(s.walker.X, s.walker.Y) {
 		step *= wadeShare
 	}
 	dx, dy = dx/length*step, dy/length*step
 
+	walkableFn := s.walkable
+	if inInterior {
+		interior := s.currentInterior
+		walkableFn = func(x, y float64) bool { return s.walkableInInterior(x, y, interior) }
+	}
+
 	// Try each axis on its own so the walker slides along walls and cars instead of sticking to them.
 	moved := 0.0
-	if s.walkable(s.walker.X+dx, s.walker.Y) {
+	if walkableFn(s.walker.X+dx, s.walker.Y) {
 		s.walker.X += dx
 		moved += math.Abs(dx)
 	}
-	if s.walkable(s.walker.X, s.walker.Y+dy) {
+	if walkableFn(s.walker.X, s.walker.Y+dy) {
 		s.walker.Y += dy
 		moved += math.Abs(dy)
 	}

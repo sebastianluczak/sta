@@ -1,6 +1,7 @@
 package drive
 
 import (
+	"image"
 	"math"
 	"testing"
 )
@@ -317,6 +318,31 @@ func TestOnFootSimulationStaysSane(t *testing.T) {
 	}
 	if model, colour := s.CarStyle(); model != PlayerModel || colour != PlayerColour {
 		t.Error("Reset must restore the player's own car")
+	}
+}
+
+func TestWalkingInsideAnInterior(t *testing.T) {
+	t.Parallel()
+
+	interior := DetailedBank(image.Rect(0, 0, 400, 400))
+	s := New()
+	s.EnterInterior(interior)
+	start := s.Walker()
+
+	// Walking north (the game's W key) from the entrance must work on the first tick.
+	s.Step(Input{Throttle: 1})
+	if got := s.Walker(); got.Y >= start.Y {
+		t.Errorf("walker did not move into the interior: start %+v, got %+v", start, got)
+	}
+
+	// A closed, impassable door still blocks the way back out.
+	closed := image.Rect(10, 100, 40, 140)
+	interior.Rooms[0].Doors[0].Bounds = closed
+	interior.Rooms[0].Doors[0].State = DoorClosed
+	s.walker = Walker{X: 25, Y: 120}
+	s.Step(Input{Steer: -1})
+	if got := s.Walker().X; got < 25 {
+		t.Errorf("walker passed through a closed door: x = %.1f", got)
 	}
 }
 
