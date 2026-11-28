@@ -89,45 +89,52 @@ The game has a first playable build with core mechanics implemented. The archite
 ### Interior Spaces (MVP Priority)
 **Design Inspiration:** Hotline Miami-style top-down action with stealth and tactical elements.
 
-- [ ] Interior system foundation
-  - Transition mechanics (enter/exit buildings)
-  - Interior rendering layer (maintaining top-down perspective)
-  - Camera adjustment for indoor spaces
-  - Minimap updates for interiors (shows FOV cones)
-- [ ] Door system
-  - Door placement and state tracking (open/closed/locked)
-  - Door interaction mechanics (open, kick down)
-  - Sound propagation through doors
-  - Line-of-sight blocking
-  - Destructible doors for loud approach
-- [ ] Field of View (FOV) system
-  - Guard vision cones with range and angle
-  - FOV affected by lighting and obstacles
-  - Detection mechanics (spotted = alarm triggers)
-  - Stealth detection (slow movement reduces detection risk)
-  - Peripheral vision limits
-- [ ] Bank interior
-  - Layout and design (vaults, corridors, security office)
-  - Guard/security placement and patrol routes
-  - Vault mechanics and opening sequences
-  - Loot room with valuables
-- [ ] Store interiors (shops, bars, offices)
-  - Basic interior templates (repeatable)
-  - NPC placement inside (workers, customers, security)
-  - Item placement (money, loot, weapons)
-  - Tight corridors and tactical cover points
-- [ ] Robbery mechanics
-  - Stealth vs. loud approach (non-lethal vs. combat)
-  - Alarms and detection (triggers wanted level)
-  - Loot collection and carrying (affects movement speed)
-  - Escape sequence (reach exit with loot)
-  - Hostage mechanics (future: use NPCs as shields/bargaining)
-- [ ] Interior AI & Tactics
-  - Guard patrol patterns with predictable routes
-  - Detection and response (investigate sounds, raise alarm)
-  - Fleeing/calling police when threatened
-  - Group coordination (guards alert each other)
-  - Weapon awareness (guards arm themselves)
+- [x] Field of View (FOV) system (Phase 1)
+  - [x] Guard vision cones with range and angle
+  - [x] FOV affected by obstacles and line-of-sight
+  - [x] Detection mechanics (spotted = alarm triggers)
+  - [x] Peripheral vision limits and investigation states
+- [x] Door system (Phase 2)
+  - [x] Door placement and state tracking (open/closed/locked/broken)
+  - [x] Door interaction mechanics (open, kick down, shoot, repair)
+  - [x] Line-of-sight blocking when closed
+  - [x] Destructible doors for loud approach
+- [x] Interior location types (Phase 3)
+  - [x] Room layouts with fixtures and FOV-blocking walls
+  - [x] Guard setup and FOV configuration
+  - [x] Loot spawning and collection mechanics
+  - [x] MakeBank() and MakeStore() factory functions
+- [x] Interior state integration (Phase 4)
+  - [x] Transition mechanics (enter/exit buildings via doors) (Phase 5)
+  - [x] Guard detection and alarm system
+  - [x] Player loot carrying and weight limits
+  - [x] Interior rendering layer foundation
+- [x] Guard AI (Phase 8)
+  - [x] Guard patrol patterns with predictable routes
+  - [x] Detection and response (investigate sounds, raise alarm)
+  - [x] State machine (Idle→Patrolling→Investigating→Engaging)
+  - [x] Firing mechanics and accuracy modeling
+  - [x] Noise reaction and alert propagation
+- [ ] Bank interior (Phase 6)
+  - [ ] Layout and design (vaults, corridors, security office)
+  - [ ] Guard/security placement refinement
+  - [ ] Vault mechanics and opening sequences
+- [ ] Store interiors (Phase 7)
+  - [ ] Interior templates (repeatable layouts)
+  - [ ] NPC placement inside (workers, customers, security)
+  - [ ] Tight corridors and tactical cover points
+- [ ] Robbery mechanics (Phase 9)
+  - [ ] Stealth vs. loud approach (non-lethal vs. combat)
+  - [ ] Alarms and detection (triggers wanted level)
+  - [ ] Loot collection and carrying (affects movement speed)
+  - [ ] Escape sequence (reach exit with loot)
+- [ ] Interior rendering (Phase 10)
+  - [ ] Camera adjustment for indoor spaces
+  - [ ] Interior sprite rendering
+  - [ ] Lighting effects in interiors
+- [ ] Minimap updates (Phase 11)
+  - [ ] Minimap shows interior layouts
+  - [ ] FOV cone visualization
 
 ### Mission System
 - [ ] Mission structure and scripting framework
