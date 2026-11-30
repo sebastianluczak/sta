@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/hajimehoshi/ebiten/v2/audio"
-	"github.com/sabre-internal/personal.sebastian-luczak1-ctr/sta/internal/drive"
-	"github.com/sabre-internal/personal.sebastian-luczak1-ctr/sta/internal/sfx"
+	"github.com/sebastianluczak/sta/internal/drive"
+	"github.com/sebastianluczak/sta/internal/sfx"
 )
 
 // soundSpec is how a sound behaves in the game.

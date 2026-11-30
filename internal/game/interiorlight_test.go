@@ -5,7 +5,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/sabre-internal/personal.sebastian-luczak1-ctr/sta/internal/drive"
+	"github.com/sebastianluczak/sta/internal/drive"
 )
 
 // roomWithBox is a 100 by 100 building with a lamp to one side of the middle and a tall box beyond it.

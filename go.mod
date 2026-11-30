@@ -1,4 +1,4 @@
-module github.com/sabre-internal/personal.sebastian-luczak1-ctr/sta
+module github.com/sebastianluczak/sta
 
 go 1.25.0
 

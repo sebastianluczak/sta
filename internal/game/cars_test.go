@@ -5,7 +5,7 @@ import (
 	"image/color"
 	"testing"
 
-	"github.com/sabre-internal/personal.sebastian-luczak1-ctr/sta/internal/drive"
+	"github.com/sebastianluczak/sta/internal/drive"
 )
 
 var testPaint = color.RGBA{R: 52, G: 104, B: 190, A: 255}

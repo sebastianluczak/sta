@@ -8,7 +8,7 @@ import (
 	"math"
 
 	"github.com/hajimehoshi/ebiten/v2"
-	"github.com/sabre-internal/personal.sebastian-luczak1-ctr/sta/internal/store"
+	"github.com/sebastianluczak/sta/internal/store"
 )
 
 // scoreboard is the player's high scores and where they are kept between games.

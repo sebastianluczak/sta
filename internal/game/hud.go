@@ -10,7 +10,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
-	"github.com/sabre-internal/personal.sebastian-luczak1-ctr/sta/internal/drive"
+	"github.com/sebastianluczak/sta/internal/drive"
 )
 
 const (

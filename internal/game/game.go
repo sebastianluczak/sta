@@ -11,8 +11,8 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
-	"github.com/sabre-internal/personal.sebastian-luczak1-ctr/sta/internal/drive"
-	"github.com/sabre-internal/personal.sebastian-luczak1-ctr/sta/internal/sfx"
+	"github.com/sebastianluczak/sta/internal/drive"
+	"github.com/sebastianluczak/sta/internal/sfx"
 )
 
 // Game owns the Ebitengine input and drawing state.

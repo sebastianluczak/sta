@@ -6,8 +6,8 @@ import (
 	"os"
 
 	"github.com/hajimehoshi/ebiten/v2"
-	"github.com/sabre-internal/personal.sebastian-luczak1-ctr/sta/internal/drive"
-	"github.com/sabre-internal/personal.sebastian-luczak1-ctr/sta/internal/game"
+	"github.com/sebastianluczak/sta/internal/drive"
+	"github.com/sebastianluczak/sta/internal/game"
 )
 
 // app starts the game maximised: Ebitengine can only maximise a window once it exists, so this waits for the first frame.

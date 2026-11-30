@@ -7,7 +7,7 @@ import (
 	"math/rand/v2"
 
 	"github.com/hajimehoshi/ebiten/v2"
-	"github.com/sabre-internal/personal.sebastian-luczak1-ctr/sta/internal/drive"
+	"github.com/sebastianluczak/sta/internal/drive"
 )
 
 // treeShadowScale shortens tree shadows against building shadows, since trees are much lower.

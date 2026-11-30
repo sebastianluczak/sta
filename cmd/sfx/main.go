@@ -8,7 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/sabre-internal/personal.sebastian-luczak1-ctr/sta/internal/sfx"
+	"github.com/sebastianluczak/sta/internal/sfx"
 )
 
 func main() {

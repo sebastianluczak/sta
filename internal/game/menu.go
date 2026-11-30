@@ -11,9 +11,9 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
-	"github.com/sabre-internal/personal.sebastian-luczak1-ctr/sta/internal/drive"
-	"github.com/sabre-internal/personal.sebastian-luczak1-ctr/sta/internal/sfx"
-	"github.com/sabre-internal/personal.sebastian-luczak1-ctr/sta/internal/store"
+	"github.com/sebastianluczak/sta/internal/drive"
+	"github.com/sebastianluczak/sta/internal/sfx"
+	"github.com/sebastianluczak/sta/internal/store"
 )
 
 //go:embed pressstart2p.ttf

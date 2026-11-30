@@ -6,7 +6,7 @@ import (
 	"slices"
 
 	"github.com/hajimehoshi/ebiten/v2"
-	"github.com/sabre-internal/personal.sebastian-luczak1-ctr/sta/internal/drive"
+	"github.com/sebastianluczak/sta/internal/drive"
 )
 
 type point struct{ x, y float64 }

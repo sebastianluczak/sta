@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/sabre-internal/personal.sebastian-luczak1-ctr/sta/internal/store"
+	"github.com/sebastianluczak/sta/internal/store"
 )
 
 // TestMain keeps every test away from the real state file in the developer's home directory.

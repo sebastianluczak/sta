@@ -7,7 +7,7 @@ import (
 
 	"github.com/hajimehoshi/ebiten/v2/audio"
 	"github.com/hajimehoshi/ebiten/v2/audio/vorbis"
-	"github.com/sabre-internal/personal.sebastian-luczak1-ctr/sta/internal/sfx"
+	"github.com/sebastianluczak/sta/internal/sfx"
 )
 
 const (

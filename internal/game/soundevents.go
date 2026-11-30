@@ -3,8 +3,8 @@ package game
 import (
 	"math"
 
-	"github.com/sabre-internal/personal.sebastian-luczak1-ctr/sta/internal/drive"
-	"github.com/sabre-internal/personal.sebastian-luczak1-ctr/sta/internal/sfx"
+	"github.com/sebastianluczak/sta/internal/drive"
+	"github.com/sebastianluczak/sta/internal/sfx"
 )
 
 // shotCues are the bangs of this tick's shots: the player's weapon, or a pistol for anyone else's.
