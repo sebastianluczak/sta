@@ -42,6 +42,10 @@ tasks:
       - cp ./internal/game/pressstart2p.LICENSE.txt ./dist/web/
       - cd ./dist/web && python3 -m zipfile -c ../sta-web.zip index.html sta.wasm wasm_exec.js pressstart2p.LICENSE.txt
 
+  screenshots:
+    desc: Take screenshots of the game at various states
+    cmds:
+      - go run ./.vmdriver -pkg ./cmd/sta -ticks 60 -w 2048 -h 1080 -out VIEW.png
   serve:web:
     desc: Serve dist/web on http://localhost:8080 to try the browser build
     cmds:
