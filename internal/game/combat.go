@@ -75,18 +75,23 @@ func (g *Game) drawBullets(screen *ebiten.Image, view ebiten.GeoM, visible image
 }
 
 // drawGunInHand draws the weapon the player holds, out in front of them on the right.
-func (g *Game) drawGunInHand(screen *ebiten.Image, view ebiten.GeoM, filter ebiten.Filter) {
+func (g *Game) drawGunInHand(screen *ebiten.Image, view ebiten.GeoM, filter ebiten.Filter, tint [3]float32) {
 	sprite := g.gunSprites[g.sim.Weapon()]
 	if sprite == nil || !g.sim.OnFoot() {
 		return
 	}
 	walker := g.sim.Walker()
+	drawGunAt(screen, view, filter, sprite, walker.X, walker.Y, walker.Heading, tint, 1)
+}
+
+// drawGunAt draws a gun held out in front of someone at a point facing a direction, a touch to their right.
+func drawGunAt(screen *ebiten.Image, view ebiten.GeoM, filter ebiten.Filter, sprite *ebiten.Image, x, y, heading float64, tint [3]float32, alpha float32) {
 	opts := ebiten.DrawImageOptions{Filter: filter}
+	opts.ColorScale.Scale(tint[0]*alpha, tint[1]*alpha, tint[2]*alpha, alpha)
 	opts.GeoM.Translate(0, -1)
-	opts.GeoM.Rotate(walker.Heading)
-	sin, cos := math.Sincos(walker.Heading)
-	// Out in front and a touch to the right, where a hand would hold it.
-	opts.GeoM.Translate(walker.X+cos*3-sin*(-2.5), walker.Y+sin*3+cos*(-2.5))
+	opts.GeoM.Rotate(heading)
+	sin, cos := math.Sincos(heading)
+	opts.GeoM.Translate(x+cos*3-sin*(-2.5), y+sin*3+cos*(-2.5))
 	opts.GeoM.Concat(view)
 	screen.DrawImage(sprite, &opts)
 }

@@ -358,10 +358,12 @@ func (h *hud) prompt() {
 		}
 	case g.sim.OnFoot() && g.sim.CarWithinReach():
 		action = "GET IN"
-	case g.sim.OnFoot() && g.atShopDoor():
-		action = "GUN SHOP"
 	default:
-		return
+		act, ok := g.sim.Interaction()
+		if !ok {
+			return
+		}
+		action = interactionLabel(act)
 	}
 
 	capW := h.width("ENTER", h.label) + h.pad
@@ -382,7 +384,7 @@ func (h *hud) prompt() {
 
 var helpLines = [...][2]string{
 	{"WASD / ARROWS", "MOVE"},
-	{"ENTER / F", "GET IN / OUT"},
+	{"ENTER / F", "USE / GET IN / OUT"},
 	{"SPACE", "FIRE"},
 	{"TAB / 1-3", "WEAPON"},
 	{"L", "LIGHTS"},
@@ -473,6 +475,10 @@ var (
 	minimapWarehous = color.RGBA{R: 112, G: 116, B: 134, A: 255}
 	minimapRepair   = color.RGBA{R: 60, G: 190, B: 200, A: 255}
 	minimapGunShop  = color.RGBA{R: 210, G: 70, B: 80, A: 255}
+	minimapEnter    = color.RGBA{R: 240, G: 190, B: 90, A: 255}  // A building the player can walk into.
+	minimapLoot     = color.RGBA{R: 232, G: 112, B: 52, A: 255}  // A warehouse worth robbing.
+	minimapFence    = color.RGBA{R: 206, G: 84, B: 214, A: 255}  // The fence, who buys what has been stolen.
+	minimapDoor     = color.RGBA{R: 255, G: 255, B: 255, A: 255} // Its front door.
 	minimapWater    = color.RGBA{R: 26, G: 64, B: 104, A: 255}
 )
 
@@ -512,12 +518,27 @@ func renderMinimap(city drive.City) *image.RGBA {
 			lot = minimapGunShop
 		}
 		paint(toMap(block.Lot), lot)
-		for _, building := range block.Buildings {
+		for j, building := range block.Buildings {
 			roof := minimapDowntown
 			if block.Kind == drive.BlockWarehouse {
 				roof = minimapWarehous
 			}
+			enterable := j < len(block.Interiors) && block.Interiors[j] >= 0
+			if enterable && block.Kind != drive.BlockGunShop {
+				roof = minimapEnter
+				switch city.Interiors[block.Interiors[j]].Kind {
+				case drive.InteriorWarehouse:
+					roof = minimapLoot
+				case drive.InteriorFence:
+					roof = minimapFence
+				}
+			}
 			paint(toMap(building), roof)
+			if enterable {
+				door := city.Interiors[block.Interiors[j]].Openings[0].Span
+				middle := door.Min.Add(door.Size().Div(2))
+				paint(toMap(image.Rectangle{Min: middle, Max: middle.Add(image.Pt(1, 1))}), minimapDoor)
+			}
 		}
 	}
 	for _, water := range city.Water {
@@ -527,12 +548,6 @@ func renderMinimap(city drive.City) *image.RGBA {
 		paint(toMap(deck), minimapRoad)
 	}
 	return img
-}
-
-// atShopDoor reports whether the player is standing at a shop door.
-func (g *Game) atShopDoor() bool {
-	_, ok := g.sim.ShopNearby()
-	return ok
 }
 
 // footCard shows the player on foot: their health, and the weapon they hold with its ammunition.
@@ -553,6 +568,10 @@ func (h *hud) footCard() {
 	width := inner + 2*h.pad
 	height := 2*h.pad + h.clock + 2*(h.gap*0.6+h.label)
 	if weapon != drive.WeaponNone {
+		height += h.gap*0.6 + h.label
+	}
+	carrying := len(g.sim.Carrying()) > 0
+	if carrying {
 		height += h.gap*0.6 + h.label
 	}
 	x, y := h.margin, h.h-h.margin-height
@@ -577,7 +596,12 @@ func (h *hud) footCard() {
 		fill(h.dst, rect(barX+float64(i)*(seg+segGap), healthY+h.label*0.1, seg, h.label*0.8), ink)
 	}
 
-	weaponY := healthY + h.label + h.gap*0.6
+	nextY := healthY + h.label + h.gap*0.6
+	if loot := g.sim.Carrying(); len(loot) > 0 {
+		h.text(fmt.Sprintf("LOOT %d/%d  %d", len(loot), drive.LootCapacity, g.sim.CarriedValue()), h.label, innerX, nextY, coinGold)
+		nextY += h.label + h.gap*0.6
+	}
+	weaponY := nextY
 	ink := hudBright
 	if weapon == drive.WeaponNone {
 		ink = hudDim

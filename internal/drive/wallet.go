@@ -18,6 +18,7 @@ const (
 	PayoutCrash PayoutKind = iota + 1
 	PayoutHit
 	PayoutCarjack
+	PayoutLoot // Selling stolen goods to the fence.
 )
 
 // Payout is coins the player has just earned, and where, for the game to show.

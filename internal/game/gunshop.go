@@ -12,8 +12,9 @@ import (
 
 const shopMessageSeconds = 2.5
 
-// shopState is the gun shop screen: which line is highlighted and the last thing the shopkeeper said.
+// shopState is the shop screen: which shop it is, which line is highlighted and the last thing the shopkeeper said.
 type shopState struct {
+	kind        drive.ShopKind
 	selection   int
 	message     string
 	messageLeft float64
@@ -21,25 +22,13 @@ type shopState struct {
 }
 
 // buyMessage is what the shopkeeper says about a sale.
-func buyMessage(result drive.BuyResult) (message string, ok bool) {
-	switch result {
-	case drive.BuyOK:
-		return "SOLD!", true
-	case drive.BuyTooPoor:
-		return "NOT ENOUGH COINS", false
-	case drive.BuyWanted:
-		return "NOT TO YOU. THE COPS ARE AFTER YOU", false
-	case drive.BuyFull:
-		return "YOU CANNOT CARRY ANY MORE", false
-	default:
-		return "COME BACK TO THE DOOR", false
-	}
-}
+func buyMessage(result drive.BuyResult) (message string, ok bool) { return result.Message() }
 
-// openShop pauses the game and shows the gun shop.
+// openShop pauses the game and shows the menu of the shopkeeper the player is talking to.
 func (g *Game) openShop() {
+	kind, _ := g.sim.ShopNearby()
 	g.mode = screenShop
-	g.shop = shopState{}
+	g.shop = shopState{kind: kind}
 }
 
 // updateShop moves the highlight, sells what is asked for and lets the player leave. The world stands still.
@@ -61,7 +50,7 @@ func (g *Game) updateShop() error {
 	case inpututil.IsKeyJustPressed(ebiten.KeyEnter), inpututil.IsKeyJustPressed(ebiten.KeyNumpadEnter),
 		inpututil.IsKeyJustPressed(ebiten.KeySpace):
 		message, ok := buyMessage(g.sim.Buy(g.shop.selection))
-		g.shop = shopState{selection: g.shop.selection, message: message, messageLeft: shopMessageSeconds, bad: !ok}
+		g.shop = shopState{kind: g.shop.kind, selection: g.shop.selection, message: message, messageLeft: shopMessageSeconds, bad: !ok}
 		for _, purchase := range g.sim.Purchases() {
 			g.wallet.spend(purchase)
 		}
@@ -70,7 +59,7 @@ func (g *Game) updateShop() error {
 	return nil
 }
 
-// drawShop dims the world and lists what the gun shop sells.
+// drawShop dims the world and lists what the shopkeeper sells.
 func (g *Game) drawShop(screen *ebiten.Image) {
 	bounds := screen.Bounds()
 	dim := ebiten.DrawImageOptions{}
@@ -80,26 +69,24 @@ func (g *Game) drawShop(screen *ebiten.Image) {
 
 	layer := g.menuLayer
 	layer.Clear()
-	g.drawCentred(layer, "GUN SHOP", 16, 14, menuPink)
+	g.drawCentred(layer, shopTitle(g.shop.kind), 16, 14, menuPink)
 	fill(layer, image.Rect(48, 38, drive.Width-48, 40), menuPink)
 	fill(layer, image.Rect(48, 42, drive.Width-48, 43), menuTeal)
 
 	stock := g.sim.Stock()
-	const top, spacing = 52.0, 36.0
+	const top = 52.0
+	spacing := 36.0
+	if len(stock) > 3 {
+		spacing = 30
+	}
 	for i, item := range stock {
 		rowY := top + spacing*float64(i)
-		name, detail := item.Weapon.Name(), item.Weapon.Blurb()
-		if item.Kind == drive.ItemAmmo {
-			name = item.Weapon.Name() + " AMMO"
-			detail = fmt.Sprintf("+%d ROUNDS  YOU HAVE %d", item.Rounds, g.sim.Ammo(item.Weapon))
-		} else {
-			detail = fmt.Sprintf("%s  %d ROUNDS", detail, item.Rounds)
-		}
+		name, detail := shopItemText(item, g.sim.Ammo(item.Weapon))
 		ink, detailInk := color.Color(menuIdle), color.Color(hudFaint)
 		if i == g.shop.selection {
 			ink, detailInk = menuLit, hudDim
-			fill(layer, image.Rect(40, int(rowY)-4, drive.Width-40, int(rowY)+30), color.NRGBA{R: 255, G: 255, B: 255, A: 22})
-			fill(layer, image.Rect(40, int(rowY)-4, 42, int(rowY)+30), menuPink)
+			fill(layer, image.Rect(40, int(rowY)-4, drive.Width-40, int(rowY)+int(spacing)-6), color.NRGBA{R: 255, G: 255, B: 255, A: 22})
+			fill(layer, image.Rect(40, int(rowY)-4, 42, int(rowY)+int(spacing)-6), menuPink)
 		}
 		g.drawTextAt(layer, name, 16, 52, rowY, ink)
 		price := fmt.Sprintf("%d", item.Price)
@@ -112,13 +99,14 @@ func (g *Game) drawShop(screen *ebiten.Image) {
 		g.drawTextAt(layer, detail, 8, 52, rowY+19, detailInk)
 	}
 
-	g.drawTextAt(layer, "COINS "+formatCoins(g.sim.Coins()), 8, 52, 170, coinGold)
+	below := top + spacing*float64(len(stock)) + 4
+	g.drawTextAt(layer, "COINS "+formatCoins(g.sim.Coins()), 8, 52, below, coinGold)
 	if g.shop.messageLeft > 0 {
 		ink := color.Color(menuTeal)
 		if g.shop.bad {
 			ink = menuPink
 		}
-		g.drawCentred(layer, g.shop.message, 8, 196, ink)
+		g.drawCentred(layer, g.shop.message, 8, below+26, ink)
 	}
 	g.drawCentred(layer, "UP/DOWN: SELECT   ENTER: BUY   ESC: LEAVE", 8, 238, menuIdle)
 

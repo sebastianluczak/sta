@@ -46,9 +46,63 @@ func drawCity(city drive.City) *ebiten.Image {
 		}
 		drawLot(ground, block, door)
 	}
+	drawDoorsteps(ground, city)
 	drawKerb(ground, city.Bounds)
 	drawWater(ground, city)
 	return ground
+}
+
+// doorstepColours tint the edge of the step outside a building's doors by what is inside, so shops can be told apart from
+// the street. Like every colour handed to albedo they are painted for a night screen, so they stay well below white.
+var doorstepColours = map[drive.InteriorKind]color.RGBA{
+	drive.InteriorStore:     albedo(30, 80, 74),
+	drive.InteriorCafe:      albedo(80, 44, 20),
+	drive.InteriorOffice:    albedo(30, 44, 100),
+	drive.InteriorLounge:    albedo(70, 28, 60),
+	drive.InteriorWarehouse: albedo(86, 40, 10),
+	drive.InteriorFence:     albedo(64, 18, 78),
+}
+
+// doorstep is the pad of pavement just outside a door, a little wider than the door itself.
+func doorstep(door drive.Opening) image.Rectangle {
+	step := door.Span
+	if door.Inward.X == 0 {
+		step = image.Rect(step.Min.X-3, step.Min.Y, step.Max.X+3, step.Max.Y)
+	} else {
+		step = image.Rect(step.Min.X, step.Min.Y-3, step.Max.X, step.Max.Y+3)
+	}
+	return step.Add(door.Inward.Mul(-drive.WallThickness))
+}
+
+// drawDoorsteps lays a worn step outside every door of every building the player can enter, with a coloured lip for
+// the kind of place it leads to. The gun shop has its own mat and path.
+func drawDoorsteps(dst *ebiten.Image, city drive.City) {
+	step := albedo(98, 104, 122)
+	for _, in := range city.Interiors {
+		lip, ok := doorstepColours[in.Kind]
+		if !ok {
+			continue
+		}
+		for _, opening := range in.Openings {
+			if opening.Kind != drive.OpeningDoor {
+				continue
+			}
+			pad := doorstep(opening)
+			fill(dst, pad, step)
+			outer := pad
+			switch {
+			case opening.Inward.Y > 0:
+				outer.Max.Y = outer.Min.Y + 1
+			case opening.Inward.Y < 0:
+				outer.Min.Y = pad.Max.Y - 1
+			case opening.Inward.X > 0:
+				outer.Max.X = outer.Min.X + 1
+			default:
+				outer.Min.X = pad.Max.X - 1
+			}
+			fill(dst, outer, lip)
+		}
+	}
 }
 
 // drawWater leaves a shore line around every water body and cuts out the rest, so the animated water shader shows through.

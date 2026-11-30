@@ -25,6 +25,7 @@ type Game struct {
 	roofShader      *ebiten.Shader // Paints every building's roof.
 	lightShader     *ebiten.Shader // Multiplies the light map into the scene.
 	lightmap        *ebiten.Image  // Ambient light plus every glow, rebuilt each frame at screen size.
+	interior        interiorScene  // Walking into buildings: the camera's move indoors and the insides' artwork.
 	lights          lightSprites
 	lotLamps        []image.Point
 	trees           []tree
@@ -70,6 +71,7 @@ type Game struct {
 	shake           float64 // How hard the camera is shaking after a nearby explosion, from 0 to 1.
 	helpTimer       float64 // Seconds left before the help card hides itself.
 	helpPinned      bool    // The player asked for the help card with H.
+	shadersWarm     bool    // The interior shader has been built by the graphics driver.
 	zoom            float64
 	resolution      int // Render scale: the screen is drawn at drive.Width*resolution by drive.Height*resolution.
 	ticks           int
@@ -109,6 +111,10 @@ func New() (*Game, error) {
 	vehicleSprites := newVehicleSprites()
 	towels, umbrellas := newTowelSprites()
 	sim := drive.New()
+	interior, err := newInteriorScene(sim.City())
+	if err != nil {
+		return nil, err
+	}
 	ground := drawCity(sim.City())
 	front, rear := drawLamps()
 	beams := drawBeams()
@@ -121,6 +127,7 @@ func New() (*Game, error) {
 		waterShader:     water,
 		roofShader:      roofShader,
 		lightShader:     lightShader,
+		interior:        interior,
 		lights:          newLightSprites(),
 		lotLamps:        lotLamps(sim.City()),
 		repairLot:       shopLot(sim.City()),
@@ -385,6 +392,7 @@ func (g *Game) Update() error {
 		g.openShop()
 		return nil
 	}
+	g.sim.SetDaytime(g.hour >= sunrise && g.hour < sunset)
 	fire, nextWeapon, selected := combatKeys(ebiten.IsKeyPressed, inpututil.IsKeyJustPressed)
 	simStarted := time.Now()
 	g.sim.Step(drive.Input{Throttle: axis(up, down), Steer: axis(right, left), Use: use, Fire: fire, NextWeapon: nextWeapon, Select: selected})
@@ -397,6 +405,8 @@ func (g *Game) Update() error {
 	}
 	g.playerDoor = max(0, g.playerDoor-3.0/drive.TicksPerSecond)
 	g.wasOnFoot = g.sim.OnFoot()
+	g.updateInterior()
+	g.updateHeals()
 	for _, hit := range g.sim.Impacts() {
 		g.sparks.burst(hit)
 		// play the collision sound
@@ -442,10 +452,18 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	started := time.Now()
 	defer func() { g.perf.recordDraw(started, time.Since(started)) }()
 	g.counts = frameCounts{}
+	if !g.shadersWarm {
+		g.warmShaders()
+		g.shadersWarm = true
+	}
 	car := g.sim.Viewpoint()
 	isDriving := !g.sim.OnFoot()
 	sky := skyAt(g.hour)
-	camera := newCameraView(car, g.zoom*float64(g.resolution), screen.Bounds())
+	zoom := g.zoom * float64(g.resolution)
+	if t := g.interior.eased(); t > 0 && g.interior.active < len(g.interior.slots) {
+		car, zoom = interiorCamera(car, g.sim.City().Interiors[g.interior.active], zoom, t)
+	}
+	camera := newCameraView(car, zoom, screen.Bounds())
 	if g.mode == screenPlaying {
 		unit, _, _, _ := hudSizes(screen.Bounds().Dy())
 		dx, dy := shakeOffset(g.shake, g.ticks, unit)
@@ -466,8 +484,10 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	g.drawShadows(screen, view, camera.visible, sky)
 	g.drawTrees(screen, view, camera.visible, filter)
 	g.drawPedestrians(screen, car, view, filter)
-	g.drawWalker(screen, view, filter)
-	g.drawGunInHand(screen, view, filter)
+	if !g.walkerIndoors() {
+		g.drawWalker(screen, view, filter, [3]float32{1, 1, 1})
+		g.drawGunInHand(screen, view, filter, [3]float32{1, 1, 1})
+	}
 	g.drawCops(screen, view, camera.visible, filter)
 	g.drawVehicles(screen, view, camera.visible, filter)
 
@@ -477,6 +497,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	g.drawSigns(screen, view, camera.visible, sky)
 	g.drawUmbrellas(screen, view, camera.visible, filter, sky)
 	g.drawEmissive(screen, car, view, camera, filter, sky)
+	g.drawInterior(screen, view, filter, sky)
 	g.drawVehicleLamps(screen, view, camera.visible, filter, sky)
 	g.drawSirenLamps(screen, view, camera.visible, filter)
 
@@ -519,6 +540,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	g.drawRings(screen, view)
 	g.drawPoleHeads(screen, car, view, filter, sky)
 	g.drawPopups(screen, view)
+	g.drawSaid(screen, view)
 
 	switch g.mode {
 	case screenMenu:

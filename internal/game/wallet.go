@@ -30,6 +30,7 @@ type payoutPopup struct {
 	age        float64
 	spent      bool // Money going out rather than coming in.
 	item       drive.PurchaseItem
+	goods      drive.Goods // For a purchase of goods, what was bought.
 }
 
 // walletDisplay is what the player sees of their wallet: a balance that counts up towards the real one, a flash when
@@ -51,7 +52,7 @@ func (w *walletDisplay) payout(p drive.Payout) {
 
 // spend notes coins just paid, shown as a popup but without the flash of money arriving.
 func (w *walletDisplay) spend(p drive.Purchase) {
-	w.popups = append(w.popups, payoutPopup{x: p.X, y: p.Y, amount: p.Cost, spent: true, item: p.Item})
+	w.popups = append(w.popups, payoutPopup{x: p.X, y: p.Y, amount: p.Cost, spent: true, item: p.Item, goods: p.Goods})
 	if extra := len(w.popups) - maxPopups; extra > 0 {
 		w.popups = w.popups[extra:]
 	}
@@ -106,6 +107,14 @@ func purchaseLabel(item drive.PurchaseItem) string {
 	}
 }
 
+// purchaseText labels a purchase popup: goods by name, anything else by what kind of purchase it was.
+func purchaseText(p payoutPopup) string {
+	if p.goods != 0 {
+		return p.goods.Name()
+	}
+	return purchaseLabel(p.item)
+}
+
 func payoutLabel(kind drive.PayoutKind) string {
 	switch kind {
 	case drive.PayoutCrash:
@@ -114,6 +123,8 @@ func payoutLabel(kind drive.PayoutKind) string {
 		return "HIT"
 	case drive.PayoutCarjack:
 		return "CARJACK"
+	case drive.PayoutLoot:
+		return "LOOT"
 	default:
 		return ""
 	}
@@ -152,7 +163,7 @@ func (g *Game) drawPopups(screen *ebiten.Image, view ebiten.GeoM) {
 			amount += fmt.Sprintf(" X%d", p.multiplier)
 		}
 		if p.spent {
-			amount, name, ink = fmt.Sprintf("-%d", p.amount), purchaseLabel(p.item), menuPink
+			amount, name, ink = fmt.Sprintf("-%d", p.amount), purchaseText(p), menuPink
 		}
 		width, _ := measureText(amount, g.face(clock))
 		x, y := math.Round(sx-width/2), math.Round(sy-clock)

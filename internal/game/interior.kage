@@ -1,0 +1,594 @@
+//kage:unit pixels
+
+package main
+
+// Origin is the world position under the screen's top-left corner and Scale how many screen pixels one world pixel
+// covers. Everything below is measured in building pixels: world pixels from the building's top-left corner.
+var Origin vec2
+var Scale float
+
+// Rect is the building's footprint in world pixels (min xy, max xy). FloorRect is the room inside the outer walls.
+var Rect vec4
+var FloorRect vec4
+
+// Opacity fades the interior in over the roof as the player steps through the door.
+var Opacity float
+
+// Boxes are the furniture footprints (min xy, max xy), Kinds what each is and Heights how tall each stands; kind 0 is an
+// unused slot.
+var Boxes [16]vec4
+var Kinds [16]float
+var Heights [16]float
+
+// Goods says what is stacked on each shelf: 0 for assorted ammunition, then snacks, soda, medkits, coffee, cake, beer
+// and ammunition, and 100 for the cargo on a warehouse rack. On a pallet it says what is on it to steal: electronics,
+// whiskey, watches or art, and 0 once it has been taken.
+var Goods [16]float
+
+// Openings are the doors and windows in the outer walls: where, whether a door (1) or a window (2) and the unit step
+// from the wall into the room.
+var Openings [8]vec4
+var OpenKind [8]float
+var OpenInward [8]vec2
+
+// Lamps are the ceiling lamps' positions; unused slots sit far outside the building.
+var Lamps [6]vec2
+
+// Outdoor is the sky's light, which falls on the wall tops and comes in at the windows. Indoor is what is left of it
+// bouncing about inside the room.
+var Outdoor vec3
+var Indoor vec3
+
+// LampScale is what the baked lamp light was divided by to fit an image, and LampPower how brightly the lamps burn.
+var LampScale float
+var LampPower float
+
+// Sun and Moon are unit vectors towards the light in xyz and its strength in w.
+var Sun vec4
+var Moon vec4
+
+// Main is the part of the floor given the finish FloorKind names (1 boards, 2 carpet, 3 tiles, 4 concrete), and Mat the doormat
+// on it; the rest of the floor is bare concrete.
+var Main vec4
+var FloorKind float
+var Mat vec4
+
+// Seed makes every building's goods and floor its own.
+var Seed float
+
+func hash(p vec2) float {
+	p3 := fract(vec3(p.x, p.y, p.x) * 0.1031)
+	p3 += dot(p3, vec3(p3.y, p3.z, p3.x) + 33.33)
+	return fract((p3.x + p3.y) * p3.z)
+}
+
+func noise(p vec2) float {
+	i := floor(p)
+	f := fract(p)
+	f = f * f * (3.0 - 2.0*f)
+	a := hash(i)
+	b := hash(i + vec2(1, 0))
+	c := hash(i + vec2(0, 1))
+	d := hash(i + vec2(1, 1))
+	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y)
+}
+
+// box is the signed distance from p to a rectangle: negative inside.
+func box(p vec2, r vec4) float {
+	c := (r.xy + r.zw) * 0.5
+	h := (r.zw - r.xy) * 0.5
+	d := abs(p-c) - h
+	return length(max(d, vec2(0))) + min(max(d.x, d.y), 0.0)
+}
+
+// lampAt is the baked lamp light at p, bilinearly filtered. The source image holds it divided by LampScale, one pixel to
+// each building pixel.
+func lampAt(p vec2) vec3 {
+	q := p - 0.5
+	i := floor(q)
+	f := fract(q)
+	o := imageSrc0Origin() + i + vec2(0.5)
+	a := imageSrc0At(o).rgb
+	b := imageSrc0At(o + vec2(1, 0)).rgb
+	c := imageSrc0At(o + vec2(0, 1)).rgb
+	d := imageSrc0At(o + vec2(1, 1)).rgb
+	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y) * LampScale
+}
+
+// shaft is how brightly a light beam from outside strikes the floor at p after passing through the openings. The ray
+// from p towards the light must cross a wall inside an opening, at a height between the sill and the lintel.
+func shaft(p vec2, light vec4) float {
+	var lit float
+	if light.w > 0.01 {
+		for i := 0; i < 8; i++ {
+			o := Openings[i]
+			kind := OpenKind[i]
+			n := OpenInward[i]
+			if kind > 0.5 {
+				half := (o.zw - o.xy) * 0.5
+				// A point on the wall's inner face, in the middle of the opening.
+				wall := (o.xy+o.zw)*0.5 + n*dot(abs(n), half)
+				tangent := vec2(-n.y, n.x)
+				towards := dot(light.xy, n)
+				if towards < -0.02 {
+					u := dot(p-wall, n) / -towards
+					if u > 0.0 {
+						across := dot(p-wall, tangent) + u*dot(light.xy, tangent)
+						height := u * light.z
+						sill, lintel := 6.0, 30.0
+						if kind < 1.5 {
+							sill, lintel = 0.0, 44.0
+						}
+						reach := dot(abs(tangent), half)
+						inside := (1.0 - smoothstep(reach-1.0, reach+0.5, abs(across))) *
+							smoothstep(sill-1.5, sill+1.0, height) * (1.0 - smoothstep(lintel-2.0, lintel+1.0, height))
+						lit = max(lit, inside)
+					}
+				}
+			}
+		}
+	}
+	return lit * light.w
+}
+
+// skyFill is the soft daylight that spreads from the openings into the room around them.
+func skyFill(p vec2) float {
+	var fill float
+	for i := 0; i < 8; i++ {
+		if OpenKind[i] > 0.5 {
+			fill += exp(-max(box(p, Openings[i]), 0.0) / 20.0)
+		}
+	}
+	return fill * 0.34
+}
+
+func floorAlbedo(p vec2, aa float) vec3 {
+	var col vec3
+	if box(p, Main) < 0.0 && FloorKind > 2.5 && FloorKind < 3.5 {
+		// Tiles eight pixels square in a chequer, with grout between.
+		cell := floor(p / 8.0)
+		check := mod(cell.x+cell.y, 2.0)
+		col = mix(vec3(0.74, 0.72, 0.66), vec3(0.22, 0.28, 0.32), check) * (0.94 + 0.1*hash(cell+Seed))
+		gx := min(fract(p.x/8.0), 1.0-fract(p.x/8.0)) * 8.0
+		gy := min(fract(p.y/8.0), 1.0-fract(p.y/8.0)) * 8.0
+		grout := 1.0 - smoothstep(0.0, 0.3+aa, min(gx, gy))
+		col = mix(col, vec3(0.30), grout*0.6)
+	} else if box(p, Main) < 0.0 && FloorKind > 1.5 && FloorKind < 2.5 {
+		// Carpet in a deep colour, with a faint weave.
+		base := mix(vec3(0.20, 0.24, 0.34), vec3(0.36, 0.20, 0.22), hash(vec2(Seed, 2.0)))
+		col = base * (0.88 + 0.16*hash(floor(p*2.0))) * (0.94 + 0.1*noise(p*0.3))
+		col *= 0.96 + 0.04*step(0.5, fract(p.x*0.25))
+	} else if box(p, Main) < 0.0 && FloorKind > 0.5 && FloorKind < 1.5 {
+		// Boards six pixels wide running east to west, butt joints staggered from one row to the next.
+		row := floor(p.y / 6.0)
+		shift := hash(vec2(row, Seed)) * 24.0
+		x := p.x + shift
+		plank := floor(x / 24.0)
+		tone := hash(vec2(plank, row+Seed*3.0))
+		col = mix(vec3(0.42, 0.27, 0.15), vec3(0.58, 0.40, 0.23), tone)
+		col *= 0.93 + 0.12*noise(vec2(x*0.30, p.y*2.4+tone*40.0))
+		seamY := min(fract(p.y/6.0), 1.0-fract(p.y/6.0)) * 6.0
+		seamX := min(fract(x/24.0), 1.0-fract(x/24.0)) * 24.0
+		seam := 1.0 - smoothstep(0.0, 0.35+aa, min(seamY, seamX))
+		col *= 1.0 - 0.5*seam
+	} else {
+		// Poured concrete in slabs, stained here and there.
+		slab := floor(p / 20.0)
+		col = vec3(0.40, 0.41, 0.43) * (0.9 + 0.14*hash(slab+Seed))
+		col *= 0.9 + 0.2*noise(p*0.18+Seed)
+		col *= 0.95 + 0.07*hash(floor(p*2.0))
+		edge := min(fract(p.x/20.0), 1.0-fract(p.x/20.0))
+		edgeY := min(fract(p.y/20.0), 1.0-fract(p.y/20.0))
+		joint := 1.0 - smoothstep(0.0, 0.3+aa, min(edge, edgeY)*20.0)
+		col *= 1.0 - 0.4*joint
+	}
+
+	// The doormat inside the front door.
+	mat := box(p, Mat)
+	if mat < 0.0 {
+		bristle := 0.92 + 0.16*hash(floor(p*2.0))
+		col = vec3(0.34, 0.07, 0.10) * bristle
+		if mat > -1.6 && mat < -0.8 {
+			col = vec3(0.60, 0.30, 0.22)
+		}
+	}
+	return col
+}
+
+// goodsColour is the wrapper of one item on a shelf: pick, from 0 to 1, chooses among the colours of the goods.
+func goodsColour(stock float, pick float) vec3 {
+	if stock > 99.0 {
+		// Cargo: cardboard cartons.
+		if pick > 0.5 {
+			return vec3(0.72, 0.56, 0.36)
+		}
+		return vec3(0.60, 0.45, 0.28)
+	}
+	if stock > 0.5 && stock < 1.5 {
+		// Snacks: bright bags.
+		if pick > 0.66 {
+			return vec3(0.90, 0.62, 0.15)
+		} else if pick > 0.33 {
+			return vec3(0.85, 0.25, 0.20)
+		}
+		return vec3(0.95, 0.80, 0.25)
+	} else if stock < 2.5 && stock > 0.5 {
+		// Soda cans: red, blue and white.
+		if pick > 0.66 {
+			return vec3(0.85, 0.20, 0.20)
+		} else if pick > 0.33 {
+			return vec3(0.22, 0.40, 0.80)
+		}
+		return vec3(0.90, 0.92, 0.94)
+	} else if stock < 3.5 && stock > 0.5 {
+		// Medkits: white boxes and red ones.
+		if pick > 0.5 {
+			return vec3(0.92, 0.93, 0.94)
+		}
+		return vec3(0.82, 0.16, 0.18)
+	} else if stock < 4.5 && stock > 0.5 {
+		// Coffee: paper sacks.
+		if pick > 0.5 {
+			return vec3(0.46, 0.28, 0.16)
+		}
+		return vec3(0.62, 0.42, 0.24)
+	} else if stock < 5.5 && stock > 0.5 {
+		// Cake: pink boxes and cream ones.
+		if pick > 0.5 {
+			return vec3(0.92, 0.62, 0.72)
+		}
+		return vec3(0.94, 0.88, 0.74)
+	} else if stock < 6.5 && stock > 0.5 {
+		// Beer: amber bottles and green ones.
+		if pick > 0.5 {
+			return vec3(0.76, 0.46, 0.12)
+		}
+		return vec3(0.22, 0.46, 0.26)
+	}
+	// Ammunition: boxes of every colour.
+	if pick > 0.75 {
+		return vec3(0.22, 0.46, 0.30)
+	} else if pick > 0.5 {
+		return vec3(0.86, 0.70, 0.20)
+	} else if pick > 0.25 {
+		return vec3(0.26, 0.36, 0.62)
+	}
+	return vec3(0.78, 0.20, 0.15)
+}
+
+// paintFurniture is the colour of the top of a piece of furniture of the given kind, and how much of the piece is there
+// at p: a table's footprint has gaps between its chairs where the floor shows through. stock is what a shelf holds.
+func paintFurniture(p vec2, r vec4, kind float, stock float, aa float) vec4 {
+	c := (r.xy + r.zw) * 0.5
+	size := r.zw - r.xy
+	depth := -box(p, r)
+	var col vec3
+	alpha := 1.0
+	if kind < 1.5 {
+		// A counter: walnut with a pale laminate lip, a till at one end.
+		col = vec3(0.30, 0.17, 0.09) * (0.9 + 0.2*noise(vec2(p.x*0.5, p.y*3.2)))
+		col = mix(vec3(0.66, 0.54, 0.40), col, smoothstep(1.6, 2.2, depth))
+		// The till sits towards one end, along the counter's long side.
+		till := p - vec2(r.z-16.0, c.y)
+		if size.x < size.y {
+			till = vec2(p.y-(r.w-16.0), p.x-c.x)
+		}
+		if abs(till.x) < 6.0 && abs(till.y) < 4.0 {
+			col = vec3(0.12, 0.13, 0.15)
+			if abs(till.x+1.0) < 3.0 && till.y > -3.0 && till.y < -0.5 {
+				col = vec3(0.30, 0.78, 0.55)
+			}
+			if till.x > 1.5 && abs(till.y) < 2.6 {
+				col = vec3(0.30, 0.32, 0.36)
+			}
+		}
+	} else if kind < 2.5 {
+		// A steel shelving unit stacked with boxes of ammunition.
+		col = vec3(0.26, 0.29, 0.34)
+		var along, across, width float
+		if size.x >= size.y {
+			along, across, width = p.x-r.x, p.y-r.y, size.y
+		} else {
+			along, across, width = p.y-r.y, p.x-r.x, size.x
+		}
+		if depth > 1.0 {
+			cell := floor(along / 4.5)
+			lane := floor(across / (width * 0.5))
+			pick := hash(vec2(cell+r.x, lane+Seed+r.y))
+			goods := goodsColour(stock, pick)
+			gap := min(fract(along/4.5), 1.0-fract(along/4.5)) * 4.5
+			col = goods * (0.84 + 0.3*fract(across*0.5+pick)) * (0.55 + 0.45*smoothstep(0.1, 0.5, gap))
+		}
+	} else if kind < 3.5 {
+		// A glass-topped case lined in red velvet, with a row of pistols in it.
+		col = vec3(0.34, 0.05, 0.08) * (0.9 + 0.2*hash(floor(p*2.0)))
+		slot := floor((p.x - r.x) / 9.0)
+		q := vec2(fract((p.x-r.x)/9.0)*9.0-4.5, p.y-c.y)
+		if abs(q.x) < 3.4 && abs(q.y) < 0.9 {
+			col = vec3(0.10, 0.11, 0.13) + 0.1*(1.0-smoothstep(-0.8, 0.2, q.y))
+		}
+		if q.x > -3.4 && q.x < -1.2 && q.y > 0.0 && q.y < 2.8 {
+			col = vec3(0.07, 0.07, 0.08)
+		}
+		col *= 0.8 + 0.25*hash(vec2(slot, Seed))
+		col += vec3(0.07, 0.09, 0.11) * (0.5 + 0.5*sin((p.x-p.y)*0.45))
+		col = mix(vec3(0.74, 0.76, 0.80), col, smoothstep(0.7, 1.5, depth))
+	} else if kind < 4.5 {
+		// A rack of rifles on a dark board: wooden stocks by the wall, steel barrels pointing into the room.
+		col = vec3(0.20, 0.12, 0.08)
+		slot := floor((p.y - r.y) / 6.0)
+		qy := fract((p.y-r.y)/6.0)*6.0 - 3.0
+		qx := p.x - r.x
+		if hash(vec2(slot, Seed+7.0)) < 0.9 {
+			if qx < 3.2 && abs(qy) < 1.3 {
+				col = vec3(0.42, 0.26, 0.12) * (0.9 + 0.2*noise(vec2(qx*2.0, slot)))
+			} else if qx >= 3.2 && abs(qy) < 0.55 {
+				col = vec3(0.13, 0.14, 0.16) + 0.12*(1.0-smoothstep(-0.5, 0.1, qy))
+			}
+		}
+	} else if kind < 5.5 {
+		// A wooden crate: slats, a dark frame and a diagonal brace.
+		tone := 0.85 + 0.3*hash(c+Seed)
+		col = vec3(0.50, 0.35, 0.19) * tone
+		slat := min(fract((p.y-r.y)/3.0), 1.0-fract((p.y-r.y)/3.0)) * 3.0
+		col *= 0.7 + 0.3*smoothstep(0.0, 0.5, slat)
+		q := abs(p - c) / (size * 0.5)
+		if depth < 1.4 || abs(q.x-q.y) < 0.12 {
+			col = vec3(0.30, 0.20, 0.10) * tone
+		}
+	} else if kind < 6.5 {
+		// An inner wall: plaster with a dark outline.
+		col = vec3(0.60, 0.58, 0.54) * (0.95 + 0.08*noise(p*0.4))
+		col = mix(vec3(0.18, 0.17, 0.17), col, smoothstep(0.5, 1.2, depth))
+	} else if kind < 7.5 {
+		// A round table with a chair on each side, and a candle in the middle.
+		q := p - c
+		half := size * 0.5
+		alpha = 0.0
+		reach := max(half-vec2(5.0), vec2(2.5))
+		rim := length(q/reach) - 1.0
+		if rim < 0.0 {
+			alpha = 1.0
+			tone := hash(c + Seed)
+			col = mix(vec3(0.42, 0.28, 0.16), vec3(0.60, 0.42, 0.25), tone) * (0.94 + 0.1*noise(p*0.8))
+			col *= 0.7 + 0.3*smoothstep(-0.3, -0.12, rim)
+			if length(q) < 1.0 {
+				col = vec3(0.92, 0.86, 0.70)
+			}
+		}
+		seat := min(min(box(q, vec4(-half.x, -3.5, -half.x+4.0, 3.5)), box(q, vec4(half.x-4.0, -3.5, half.x, 3.5))),
+			min(box(q, vec4(-3.5, -half.y, 3.5, -half.y+4.0)), box(q, vec4(-3.5, half.y-4.0, 3.5, half.y))))
+		if seat < 0.0 {
+			alpha = 1.0
+			pick := hash(c + Seed*2.0)
+			col = vec3(0.60, 0.22, 0.20)
+			if pick > 0.66 {
+				col = vec3(0.22, 0.46, 0.50)
+			} else if pick > 0.33 {
+				col = vec3(0.78, 0.60, 0.22)
+			}
+			col *= 0.6 + 0.4*smoothstep(0.0, 0.9, -seat)
+		}
+	} else if kind < 8.5 {
+		// A desk with a screen and a keyboard, and a chair pulled in at its south end.
+		alpha = 0.0
+		top := box(p, vec4(r.x, r.y, r.z, r.y+8.0))
+		if top < 0.0 {
+			alpha = 1.0
+			col = vec3(0.70, 0.60, 0.44) * (0.95 + 0.08*noise(vec2(p.x*0.7, p.y*2.5)))
+			col = mix(vec3(0.38, 0.30, 0.20), col, smoothstep(0.0, 0.9, -top))
+			screen := p - vec2(c.x, r.y+2.2)
+			if abs(screen.x) < 4.5 && abs(screen.y) < 1.4 {
+				col = vec3(0.10, 0.11, 0.13)
+				if screen.y > -0.2 {
+					col = vec3(0.35, 0.55, 0.75)
+				}
+			}
+			keys := p - vec2(c.x, r.y+5.6)
+			if abs(keys.x) < 3.2 && abs(keys.y) < 0.9 {
+				col = vec3(0.72, 0.73, 0.76)
+			}
+			if length(p-vec2(r.z-3.5, r.y+4.0)) < 1.2 {
+				col = vec3(0.80, 0.30, 0.25)
+			}
+		}
+		chair := length(p - vec2(c.x, r.w-3.8))
+		if chair < 3.2 {
+			alpha = 1.0
+			col = vec3(0.16, 0.19, 0.27) * (1.0 + 0.3*(1.0-smoothstep(0.5, 3.2, chair)))
+		}
+	} else if kind < 9.5 {
+		// A sofa with its back to the nearest wall, arms at the ends and three cushions.
+		pick := hash(c + Seed*1.7)
+		base := vec3(0.55, 0.20, 0.22)
+		if pick > 0.75 {
+			base = vec3(0.22, 0.38, 0.50)
+		} else if pick > 0.5 {
+			base = vec3(0.30, 0.45, 0.28)
+		} else if pick > 0.25 {
+			base = vec3(0.60, 0.48, 0.30)
+		}
+		var along, span, back float
+		if size.x >= size.y {
+			along, span = p.x-r.x, size.x
+			if FloorRect.w-c.y < c.y-FloorRect.y {
+				back = r.w - p.y
+			} else {
+				back = p.y - r.y
+			}
+		} else {
+			along, span = p.y-r.y, size.y
+			if FloorRect.z-c.x < c.x-FloorRect.x {
+				back = r.z - p.x
+			} else {
+				back = p.x - r.x
+			}
+		}
+		col = base * (0.9 + 0.15*noise(p*1.2))
+		if back < 3.0 {
+			col = base * 0.72
+		} else if along > 2.2 && along < span-2.2 {
+			cushion := (span - 4.4) / 3.0
+			u := (along - 2.2) / cushion
+			if min(fract(u), 1.0-fract(u))*cushion < 0.45 {
+				col *= 0.7
+			}
+		}
+		if along < 2.2 || along > span-2.2 {
+			col = base * 0.62
+		}
+	} else {
+		// A pallet: slats, and unless it has been emptied a stack of cartons coloured by what is in them.
+		q := p - c
+		half := size * 0.5
+		col = vec3(0.50, 0.36, 0.20) * (0.9 + 0.2*noise(p*0.6))
+		slat := min(fract((p.y-r.y)/3.5), 1.0-fract((p.y-r.y)/3.5)) * 3.5
+		col *= 0.72 + 0.28*smoothstep(0.0, 0.5, slat)
+		inner := box(p, vec4(r.x+2.0, r.y+2.0, r.z-2.0, r.w-2.0))
+		if stock > 0.5 && inner < 0.0 {
+			var carton vec3
+			if stock < 1.5 {
+				// Electronics: charcoal cartons with a bright screen printed on the lid.
+				carton = vec3(0.16, 0.17, 0.20)
+				if abs(q.x) < half.x*0.55 && abs(q.y) < half.y*0.45 {
+					carton = vec3(0.25, 0.45, 0.75)
+				}
+			} else if stock < 2.5 {
+				// Whiskey: a crate of bottles seen from above.
+				carton = vec3(0.45, 0.26, 0.12)
+				cell := floor((p - r.xy) / 3.0)
+				if mod(cell.x+cell.y, 2.0) < 0.5 {
+					carton = vec3(0.80, 0.52, 0.14)
+				}
+			} else if stock < 3.5 {
+				// Watches: black boxes with a gold band.
+				carton = vec3(0.10, 0.10, 0.12)
+				if abs(q.y) < 1.4 {
+					carton = vec3(0.90, 0.72, 0.25)
+				}
+			} else {
+				// Art: wrapped in paper and taped.
+				carton = vec3(0.90, 0.84, 0.68)
+				if abs(q.x) < 1.2 || abs(q.y) < 1.2 {
+					carton = vec3(0.80, 0.18, 0.18)
+				}
+			}
+			col = carton * (0.65 + 0.35*smoothstep(0.0, 1.5, -inner))
+		}
+	}
+	// Every piece has a thin dark edge, which is what makes it look raised off the floor.
+	return vec4(col*(0.55+0.45*smoothstep(0.0, 0.8+aa, depth)), alpha)
+}
+
+// glass is the colour of a window pane seen from above: tinted, with a mullion every so often.
+func glass(p vec2, o vec4) vec3 {
+	size := o.zw - o.xy
+	var along float
+	if size.x >= size.y {
+		along = p.x - o.x
+	} else {
+		along = p.y - o.y
+	}
+	depth := -box(p, o)
+	col := mix(vec3(0.10, 0.17, 0.24), Outdoor*vec3(0.62, 0.80, 0.98), 0.6)
+	col += vec3(0.10, 0.12, 0.14) * pow(0.5+0.5*sin(along*0.42), 8.0)
+	frame := 1.0 - smoothstep(0.7, 1.1, depth)
+	mullion := 1.0 - smoothstep(0.25, 0.7, abs(mod(along, 14.0)-0.5))
+	return mix(col, vec3(0.50, 0.52, 0.56)*(0.4+0.6*Outdoor), max(frame, mullion))
+}
+
+func wallZone(p vec2, size vec2, aa float) vec3 {
+	// Find the opening this pixel is in, if any, and paint it once afterwards: painting inside the loop would make the
+	// compiler, which unrolls it, build a copy of the painter for every slot.
+	var found vec4
+	var foundKind float
+	for i := 0; i < 8; i++ {
+		if OpenKind[i] > 0.5 && box(p, Openings[i]) < 0.0 {
+			found, foundKind = Openings[i], OpenKind[i]
+		}
+	}
+	if foundKind > 1.5 {
+		return glass(p, found)
+	} else if foundKind > 0.5 {
+		// A doorway: a steel threshold plate, lit by the street.
+		bar := 0.8 + 0.2*step(1.0, mod(p.x+p.y, 2.0))
+		return vec3(0.50, 0.52, 0.56) * bar * (Outdoor*0.9 + lampAt(p)*LampPower*0.5)
+	}
+	// The top of a wall, under the open sky like the roof around it.
+	outer := min(min(p.x, p.y), min(size.x-p.x, size.y-p.y))
+	inner := box(p, FloorRect)
+	tint := hash(vec2(Seed, 5.0))
+	paint := vec3(0.46, 0.46, 0.50)
+	if tint > 0.66 {
+		paint = vec3(0.52, 0.36, 0.30)
+	} else if tint > 0.33 {
+		paint = vec3(0.50, 0.48, 0.40)
+	}
+	col := paint * (0.94 + 0.1*hash(floor(p*2.0)))
+	col *= 0.5 + 0.5*smoothstep(0.0, 0.9+aa, outer)
+	col += 0.1 * (1.0 - smoothstep(0.0, 1.0, inner))
+	return col * (Outdoor*0.95 + 0.05)
+}
+
+func roomColour(p vec2, aa float) vec3 {
+	albedo := floorAlbedo(p, aa)
+	var onTop float
+
+	// A corner collects less light than the middle of the room: darken towards the walls and the furniture. This is
+	// the same falloff the CPU uses for the walker, in openness().
+	wall := min(min(p.x-FloorRect.x, FloorRect.z-p.x), min(p.y-FloorRect.y, FloorRect.w-p.y))
+	crowd := 1.0 - 0.55*exp(-max(wall, 0.0)/6.2)
+	// Furniture never overlaps, so at most one piece is under this pixel: note which, and paint it once afterwards rather
+	// than in the loop, where the compiler would build a copy of the painter for every slot.
+	var pieceRect vec4
+	var pieceKind, pieceStock float
+	nearest := 1000.0
+	for i := 0; i < 16; i++ {
+		if Kinds[i] > 0.5 {
+			d := box(p, Boxes[i])
+			crowd *= 1.0 - 0.5*exp(-max(d, 0.0)/(2.2+0.1*Heights[i]))
+			if d < nearest {
+				nearest, pieceRect, pieceKind, pieceStock = d, Boxes[i], Kinds[i], Goods[i]
+			}
+		}
+	}
+	if nearest < aa {
+		piece := paintFurniture(p, pieceRect, pieceKind, pieceStock, aa)
+		cover := (1.0 - smoothstep(-aa, aa, nearest)) * piece.a
+		albedo = mix(albedo, piece.rgb, cover)
+		onTop = cover
+	}
+	// Nothing stands on a furniture top.
+	open := mix(crowd, 1.0, onTop)
+	lamp := lampAt(p) * LampPower
+	beams := (shaft(p, Sun)*vec3(1.0, 0.93, 0.78) + shaft(p, Moon)*vec3(0.38, 0.48, 0.85)) * (1.0 - onTop)
+	daylight := Outdoor * skyFill(p)
+	light := (Indoor+lamp+daylight)*open + beams*(0.55+0.45*open)
+	col := albedo * light
+
+	// The lamps themselves, seen from above: a bright tube in a dark fitting with a halo.
+	for i := 0; i < 6; i++ {
+		d := length(p - Lamps[i])
+		fitting := smoothstep(2.6, 3.0, d) * (1.0 - smoothstep(3.6, 4.0, d))
+		col = mix(col, col*0.35, fitting*0.7)
+		col += vec3(1.0, 0.9, 0.66) * LampPower * (1.5*(1.0-smoothstep(1.8, 2.8, d)) + 0.45*exp(-d*0.22))
+	}
+	return col
+}
+
+func Fragment(dst vec4, _ vec2, _ vec4) vec4 {
+	world := Origin + dst.xy/Scale
+	p := world - Rect.xy
+	size := Rect.zw - Rect.xy
+	// One screen pixel, in building pixels, for smoothing edges.
+	aa := 1.0 / Scale
+
+	var col vec3
+	if box(p, FloorRect) > 0.0 {
+		col = wallZone(p, size, aa)
+	} else {
+		col = roomColour(p, aa)
+	}
+	col = vec3(1.0) - exp(-col*1.25)
+	return vec4(col*Opacity, Opacity)
+}

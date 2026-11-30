@@ -53,6 +53,7 @@ type lightSprites struct {
 	blast  *ebiten.Image    // The great flash of an explosion.
 	muzzle *ebiten.Image    // The flash of a gunshot.
 	siren  [2]*ebiten.Image // The red and the blue glow of a police car's lights.
+	spill  *ebiten.Image    // Lamplight leaking out of a shop's door or window.
 }
 
 func newLightSprites() lightSprites {
@@ -72,6 +73,7 @@ func newLightSprites() lightSprites {
 		fire:   newGlow(44, color.NRGBA{R: 255, G: 140, B: 50, A: 255}, 0.85),
 		blast:  newGlow(120, color.NRGBA{R: 255, G: 215, B: 150, A: 255}, 1),
 		muzzle: newGlow(18, color.NRGBA{R: 255, G: 220, B: 150, A: 255}, 0.9),
+		spill:  newGlow(doorGlowReach, color.NRGBA{R: 255, G: 190, B: 110, A: 255}, 0.8),
 		siren: [2]*ebiten.Image{
 			newGlow(40, color.NRGBA{R: 255, G: 40, B: 50, A: 255}, 0.8),
 			newGlow(40, color.NRGBA{R: 50, G: 90, B: 255, A: 255}, 0.8),
@@ -134,6 +136,7 @@ func (g *Game) drawLighting(screen *ebiten.Image, car drive.Car, view ebiten.Geo
 		}
 	}
 
+	g.addInteriorSpill(view, camera.visible, sky)
 	g.drawVehicleLights(view, camera.visible, sky)
 	g.drawSparkLights(view, camera.visible)
 	g.drawFireLights(view, camera)

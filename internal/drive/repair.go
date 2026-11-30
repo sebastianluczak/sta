@@ -21,13 +21,15 @@ const (
 	PurchaseRepair PurchaseItem = iota + 1
 	PurchaseWeapon
 	PurchaseAmmo
+	PurchaseGoods
 )
 
 // Purchase is a charge the player has just paid, and where, for the game to show.
 type Purchase struct {
-	Item PurchaseItem
-	Cost int
-	X, Y float64
+	Item  PurchaseItem
+	Goods Goods // For PurchaseGoods, what was bought.
+	Cost  int
+	X, Y  float64
 }
 
 // Repair is a car that has just come out of the repair bay as good as new.

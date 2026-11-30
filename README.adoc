@@ -5,6 +5,16 @@ A spiritual successor for Grand Theft Auto I and II.
 .First playable version of STA
 image::image.png[]
 
+Some more screenshots:
+
+image:images/day_beach.png[]
+image:images/day_drive.png[]
+image:images/interior_night.png[]
+image:images/shop.png[]
+image:images/robbery.png[]
+image:images/warehouse_job.png[]
+image:images/wasted.png[]
+
 == Features
 
 * Open-world gameplay

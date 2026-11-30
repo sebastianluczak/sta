@@ -2,6 +2,7 @@ package game
 
 import (
 	"image"
+	"image/color"
 	"math"
 	"testing"
 
@@ -182,5 +183,58 @@ func TestMinimapWindowStaysInsideTheImageEverywhere(t *testing.T) {
 		if !crop.In(img.Bounds()) {
 			t.Errorf("minimap window %v around %v spills outside the %v image", crop, corner, img.Bounds())
 		}
+	}
+}
+
+func TestMinimapMarksEnterableBuildings(t *testing.T) {
+	t.Parallel()
+
+	city := drive.New().City()
+	img := renderMinimap(city)
+	at := func(p image.Point) color.RGBA {
+		return img.RGBAAt(p.X/minimapScale+minimapMargin, p.Y/minimapScale+minimapMargin)
+	}
+	enterable, plain, warehouses, fences := 0, 0, 0, 0
+	for _, block := range city.Blocks {
+		for j, building := range block.Buildings {
+			// Sample a point inside the building that is clear of its door.
+			sample := building.Min.Add(building.Size().Div(2))
+			switch {
+			case j < len(block.Interiors) && block.Interiors[j] >= 0:
+				door := city.Interiors[block.Interiors[j]].Openings[0].Span
+				doorPoint := door.Min.Add(door.Size().Div(2))
+				if got := at(doorPoint); got != minimapDoor {
+					t.Errorf("building %v: its front door at %v is %v on the map, want white", building, doorPoint, got)
+				}
+				if block.Kind == drive.BlockGunShop {
+					// It keeps its own colours: only the door is marked.
+					if got := at(sample); got != minimapDowntown {
+						t.Errorf("gun shop roof is %v on the map, want %v", got, minimapDowntown)
+					}
+					continue
+				}
+				want := minimapEnter
+				switch city.Interiors[block.Interiors[j]].Kind {
+				case drive.InteriorWarehouse:
+					want = minimapLoot
+					warehouses++
+				case drive.InteriorFence:
+					want = minimapFence
+					fences++
+				}
+				if got := at(sample); got != want {
+					t.Errorf("enterable building %v is %v on the map, want %v", building, got, want)
+				}
+				enterable++
+			case block.Kind == drive.BlockDowntown:
+				if got := at(sample); got != minimapDowntown {
+					t.Errorf("solid building %v is %v on the map, want %v", building, got, minimapDowntown)
+				}
+				plain++
+			}
+		}
+	}
+	if enterable < 100 || plain < 50 || warehouses < 50 || fences != 1 {
+		t.Errorf("%d enterable (%d warehouses, %d fences) and %d solid downtown buildings marked", enterable, warehouses, fences, plain)
 	}
 }

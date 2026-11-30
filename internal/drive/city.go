@@ -24,6 +24,9 @@ const (
 
 	// The gun shop is the block just west of the repair shop: one big building with its door facing the street.
 	gunCol, gunRow = 0, 2
+
+	// The fence is the larger building of this downtown block, far from the warehouses to the south and east.
+	fenceCol, fenceRow = 7, 3
 )
 
 // bridgeStreets lists, in ascending order, the horizontal streets that cross the river.
@@ -50,17 +53,33 @@ type Block struct {
 	Lot       image.Rectangle
 	Buildings []image.Rectangle
 	Kind      BlockKind
+	// Interiors says, for each building, which entry of City.Interiors is its inside, or -1 for a building that cannot
+	// be entered. It may be shorter than Buildings, which means the same.
+	Interiors []int
+}
+
+// interiorIndex is the index in City.Interiors of a building's inside, or -1 if it has none.
+func (b Block) interiorIndex(building int) int {
+	if building < len(b.Interiors) {
+		return b.Interiors[building]
+	}
+	return -1
 }
 
 // ShopKind says what a shop sells.
 type ShopKind int
 
-const ShopGuns ShopKind = iota + 1
+const (
+	ShopGuns ShopKind = iota + 1
+	ShopStore
+	ShopCafe
+	ShopBar
+)
 
-// Shop is a shop the player can use by standing at its door.
+// Shop is a shop with a mat outside its door; the shopkeeper inside does the selling.
 type Shop struct {
 	Kind ShopKind
-	Door image.Rectangle // Stand here to shop.
+	Door image.Rectangle // The mat outside.
 }
 
 // Pole is a street lamp standing on a curb with its lamp head reaching over the road.
@@ -83,18 +102,19 @@ type Link struct {
 
 // City holds fixed geometry. Its slices are read-only after generation.
 type City struct {
-	Bounds   image.Rectangle
-	StreetsX []int // Vertical street centerlines.
-	StreetsY []int // Horizontal street centerlines.
-	Blocks   []Block
-	Repair   image.Rectangle   // The pad in the middle of the repair bay, where a stopped car is repaired.
-	Shops    []Shop            // Shops the player can walk into.
-	Towels   []Towel           // Towels on the beach.
-	Playable image.Rectangle   // Everything cars and people can reach: the island, its beach and some of the sea.
-	Water    []image.Rectangle // Solid: the car stops at the shore.
-	Bridges  []image.Rectangle // Road decks between the water segments they span.
-	Poles    []Pole
-	Nodes    []Node // Sidewalk graph for pedestrians; water lots have no links.
+	Bounds    image.Rectangle
+	StreetsX  []int // Vertical street centerlines.
+	StreetsY  []int // Horizontal street centerlines.
+	Blocks    []Block
+	Repair    image.Rectangle   // The pad in the middle of the repair bay, where a stopped car is repaired.
+	Shops     []Shop            // Shops the player can walk into.
+	Interiors []Interior        // Buildings the player can walk inside.
+	Towels    []Towel           // Towels on the beach.
+	Playable  image.Rectangle   // Everything cars and people can reach: the island, its beach and some of the sea.
+	Water     []image.Rectangle // Solid: the car stops at the shore.
+	Bridges   []image.Rectangle // Road decks between the water segments they span.
+	Poles     []Pole
+	Nodes     []Node // Sidewalk graph for pedestrians; water lots have no links.
 }
 
 func newCity() City {
@@ -124,7 +144,11 @@ func newCity() City {
 	}
 	if shop := city.Blocks[gunRow*columns+gunCol]; shop.Kind == BlockGunShop {
 		city.Shops = append(city.Shops, Shop{Kind: ShopGuns, Door: image.Rect(84, 26, 108, 48).Add(shop.Lot.Min)})
+		shop.Interiors[0] = len(city.Interiors)
+		city.Interiors = append(city.Interiors, gunShopInterior(shop.Buildings[0]))
 	}
+	city.addDowntownInteriors()
+	city.addWarehouseInteriors()
 	if shop := city.Blocks[repairRow*columns+repairCol]; shop.Kind == BlockRepair {
 		city.Repair = image.Rect(80, 70, 112, 122).Add(shop.Lot.Min)
 	}
@@ -264,6 +288,7 @@ func makeBlock(col, row int, submerged bool) Block {
 			image.Rect(20, 151, 85+offset, 175).Add(origin),
 		)
 	}
+	block.Interiors = slices.Repeat([]int{-1}, len(block.Buildings))
 	return block
 }
 
@@ -284,7 +309,13 @@ func (c City) clearFor(x, y, radius float64) bool {
 		}
 	}
 	for _, block := range c.Blocks {
-		for _, building := range block.Buildings {
+		for i, building := range block.Buildings {
+			if index := block.interiorIndex(i); index >= 0 {
+				if c.Interiors[index].blocks(x, y, radius) {
+					return false
+				}
+				continue
+			}
 			if touches(x, y, radius, building) {
 				return false
 			}

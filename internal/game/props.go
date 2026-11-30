@@ -56,12 +56,13 @@ func (g *Game) drawPedestrians(screen *ebiten.Image, car drive.Car, view ebiten.
 }
 
 // drawWalker draws the player on foot, in the pink jacket that matches the car.
-func (g *Game) drawWalker(screen *ebiten.Image, view ebiten.GeoM, filter ebiten.Filter) {
+func (g *Game) drawWalker(screen *ebiten.Image, view ebiten.GeoM, filter ebiten.Filter, tint [3]float32) {
 	if !g.sim.OnFoot() {
 		return
 	}
 	walker := g.sim.Walker()
 	opts := ebiten.DrawImageOptions{Filter: filter}
+	opts.ColorScale.Scale(tint[0], tint[1], tint[2], 1)
 	opts.GeoM.Translate(-pedSpriteSize/2.0, -pedSpriteSize/2.0)
 	opts.GeoM.Rotate(walker.Heading)
 	opts.GeoM.Translate(walker.X, walker.Y)

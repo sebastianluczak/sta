@@ -68,6 +68,16 @@ var pedLooks = [copLook + 1]pedLook{
 	{shirt: rgb(30, 52, 104), pants: rgb(20, 28, 56), hair: rgb(40, 30, 28), skin: rgb(224, 172, 140), style: hairCap, cap: rgb(22, 34, 74), badge: true},
 }
 
+// staffLooks are the uniforms of the people behind counters and at desks, indexed by drive.Uniform; entry 0 is unused.
+var staffLooks = [drive.UniformKinds]pedLook{
+	drive.UniformApron:     {shirt: rgb(62, 150, 100), pants: rgb(48, 52, 66), hair: rgb(90, 56, 36), skin: rgb(224, 172, 140), style: hairShort},
+	drive.UniformGunsmith:  {shirt: rgb(96, 84, 52), pants: rgb(36, 38, 34), hair: rgb(30, 24, 20), skin: rgb(200, 150, 120), style: hairCap, cap: rgb(150, 30, 40)},
+	drive.UniformBartender: {shirt: rgb(26, 26, 36), pants: rgb(18, 20, 28), hair: rgb(214, 176, 96), skin: rgb(236, 196, 166), style: hairBun},
+	drive.UniformOffice:    {shirt: rgb(236, 238, 246), pants: rgb(44, 52, 84), hair: rgb(34, 26, 26), skin: rgb(150, 100, 72), style: hairShort},
+	drive.UniformGuard:     {shirt: rgb(110, 132, 96), pants: rgb(52, 56, 48), hair: rgb(30, 24, 24), skin: rgb(214, 164, 132), style: hairCap, cap: rgb(20, 22, 20), accessory: accShoulderBag},
+	drive.UniformFence:     {shirt: rgb(96, 44, 110), pants: rgb(30, 24, 36), hair: rgb(20, 16, 20), skin: rgb(200, 160, 130), style: hairCap, cap: rgb(44, 32, 50)},
+}
+
 func rgb(r, g, b uint8) color.RGBA { return color.RGBA{R: r, G: g, B: b, A: 255} }
 
 // shoulderShade lights the middle of the shoulders and darkens the edges, the way rowShade does for cars.
@@ -107,8 +117,11 @@ func (l pedLook) capColour() color.RGBA {
 	return rgb(uint8(float64(l.shirt.R)*0.6), uint8(float64(l.shirt.G)*0.6), uint8(float64(l.shirt.B)*0.6))
 }
 
-// renderPed paints a pedestrian seen from above, facing +x, in one of the two walking frames: the arms and the feet
-// swap places from one frame to the next.
+// frameHandsUp is the frame number of the pose with both arms in the air, after the two walking frames.
+const frameHandsUp = 2
+
+// renderPed paints a pedestrian seen from above, facing +x, in one of the two walking frames, where the arms and the
+// feet swap places from one frame to the next, or with both hands in the air.
 func renderPed(look pedLook, frame int) *image.NRGBA {
 	c := pedCanvas{img: image.NewNRGBA(image.Rect(0, 0, pedSpriteSize, pedSpriteSize))}
 	shoe := scale(rgb(28, 24, 30), 1)
@@ -125,19 +138,30 @@ func renderPed(look pedLook, frame int) *image.NRGBA {
 	c.set(6, forward, scale(look.pants, 0.9))
 	c.set(1, back, scale(look.pants, 0.9))
 
-	// Arms swing opposite to the feet.
-	armForward, armBack := 8, 0
-	if frame == 1 {
-		armForward, armBack = 0, 8
+	if frame == frameHandsUp {
+		// Hands up: both arms reach out past the shoulders to either side of the face.
+		for _, y := range [...]int{0, 8} {
+			for _, x := range [...]int{3, 4, 5} {
+				c.set(x, y, sleeve)
+			}
+			c.set(6, y, hand)
+			c.set(7, y, hand)
+		}
+	} else {
+		// Arms swing opposite to the feet.
+		armForward, armBack := 8, 0
+		if frame == 1 {
+			armForward, armBack = 0, 8
+		}
+		for _, x := range [...]int{4, 5} {
+			c.set(x, armForward, sleeve)
+		}
+		c.set(6, armForward, hand)
+		for _, x := range [...]int{3, 2} {
+			c.set(x, armBack, sleeve)
+		}
+		c.set(1, armBack, hand)
 	}
-	for _, x := range [...]int{4, 5} {
-		c.set(x, armForward, sleeve)
-	}
-	c.set(6, armForward, hand)
-	for _, x := range [...]int{3, 2} {
-		c.set(x, armBack, sleeve)
-	}
-	c.set(1, armBack, hand)
 
 	// The torso: five deep and seven across the shoulders, rounded and shaded.
 	for y := 1; y < 8; y++ {
@@ -241,8 +265,14 @@ func renderPedDown(look pedLook) *image.NRGBA {
 
 // pedSprites holds every outfit's two walking frames and its knocked-down pose, all facing +x.
 type pedSprites struct {
-	walk [copLook + 1][2]*ebiten.Image
-	down [copLook + 1]*ebiten.Image
+	walk  [copLook + 1][2]*ebiten.Image
+	down  [copLook + 1]*ebiten.Image
+	staff [drive.UniformKinds][2]*ebiten.Image
+
+	staffDown [drive.UniformKinds]*ebiten.Image // A uniform's wearer knocked flat.
+
+	handsUp      [drive.PedLooks]*ebiten.Image     // The crowd's outfits with their hands in the air.
+	staffHandsUp [drive.UniformKinds]*ebiten.Image // The same for each uniform.
 }
 
 func newPedSprites() pedSprites {
@@ -252,6 +282,16 @@ func newPedSprites() pedSprites {
 			sprites.walk[i][frame] = ebiten.NewImageFromImage(renderPed(look, frame))
 		}
 		sprites.down[i] = ebiten.NewImageFromImage(renderPedDown(look))
+	}
+	for i, look := range pedLooks[:drive.PedLooks] {
+		sprites.handsUp[i] = ebiten.NewImageFromImage(renderPed(look, frameHandsUp))
+	}
+	for uniform := drive.UniformApron; uniform < drive.UniformKinds; uniform++ {
+		for frame := range 2 {
+			sprites.staff[uniform][frame] = ebiten.NewImageFromImage(renderPed(staffLooks[uniform], frame))
+		}
+		sprites.staffHandsUp[uniform] = ebiten.NewImageFromImage(renderPed(staffLooks[uniform], frameHandsUp))
+		sprites.staffDown[uniform] = ebiten.NewImageFromImage(renderPedDown(staffLooks[uniform]))
 	}
 	return sprites
 }

@@ -1,6 +1,7 @@
 package drive
 
 import (
+	"image"
 	"math"
 	"testing"
 )
@@ -170,16 +171,37 @@ func TestClearInventory(t *testing.T) {
 	}
 }
 
-// atGunShop puts the player on foot at the gun shop's door with some coins.
+// atGunShop puts the player on foot at the gun shop's counter, across it from the gunsmith, with some coins.
 func atGunShop(t *testing.T, s *Simulation, coins int) {
 	t.Helper()
 	emptyStreet(s)
-	if len(s.city.Shops) == 0 {
+	in := s.city.Interiors[0]
+	if in.Kind != InteriorGunShop {
 		t.Fatal("the city has no gun shop")
 	}
-	door := s.city.Shops[0].Door
-	s.standing(float64(door.Min.X+door.Dx()/2), float64(door.Min.Y+door.Dy()/2))
+	keeper := keeperOf(t, in)
+	var counter image.Rectangle
+	for _, f := range in.Furniture {
+		if f.Kind == FurnitureCounter {
+			counter = f.Rect
+			break
+		}
+	}
+	mirrored := float64(counter.Min.Y+counter.Max.Y) - keeper.Y
+	s.standing(keeper.X, mirrored)
 	s.coins = coins
+}
+
+// keeperOf finds the shopkeeper in an interior.
+func keeperOf(t *testing.T, in Interior) Occupant {
+	t.Helper()
+	for _, o := range in.Occupants {
+		if o.Role == RoleKeeper {
+			return o
+		}
+	}
+	t.Fatalf("interior %v has no shopkeeper", in.Kind)
+	return Occupant{}
 }
 
 func TestBuyingAWeaponAndThenAmmunition(t *testing.T) {
@@ -188,7 +210,7 @@ func TestBuyingAWeaponAndThenAmmunition(t *testing.T) {
 	s := New()
 	atGunShop(t, s, 500)
 	if kind, ok := s.ShopNearby(); !ok || kind != ShopGuns {
-		t.Fatal("standing at the door should be at the gun shop")
+		t.Fatal("standing across the counter from the gunsmith should be at the gun shop")
 	}
 	stock := s.Stock()
 	if len(stock) != len(Weapons) || stock[0].Kind != ItemWeapon || stock[0].Weapon != WeaponPistol {
@@ -250,7 +272,7 @@ func TestBuyingIsRefusedWhenItShould(t *testing.T) {
 	s.standing(500, 500)
 	s.coins = 500
 	if _, ok := s.ShopNearby(); ok || s.Buy(0) != BuyNotHere {
-		t.Error("buying away from the shop door should not work")
+		t.Error("buying away from the counter should not work")
 	}
 }
 

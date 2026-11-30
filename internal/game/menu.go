@@ -31,7 +31,7 @@ type screenMode int
 const (
 	screenMenu screenMode = iota
 	screenPlaying
-	screenShop // The gun shop.
+	screenShop // A shopkeeper's menu.
 )
 
 // menuEntry is one choice in the menu.

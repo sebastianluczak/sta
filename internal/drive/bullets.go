@@ -57,7 +57,14 @@ func (c City) blocksBullet(x, y float64) bool {
 		return false
 	}
 	pt := image.Pt(int(math.Floor(x)), int(math.Floor(y)))
-	for _, building := range c.Blocks[row*columns+col].Buildings {
+	block := c.Blocks[row*columns+col]
+	for i, building := range block.Buildings {
+		if index := block.interiorIndex(i); index >= 0 {
+			if c.Interiors[index].blocksPoint(pt) {
+				return true
+			}
+			continue
+		}
 		if pt.In(building) {
 			return true
 		}
@@ -128,7 +135,7 @@ func (s *Simulation) bulletStrikes(b *Bullet) bool {
 		s.hurtCop(cop, b.damage, math.Atan2(b.VY, b.VX))
 		return true
 	}
-	return false
+	return s.guardRoundHits(b)
 }
 
 // bulletHitsCar damages a car a round has struck. Police rounds pass over police cars.

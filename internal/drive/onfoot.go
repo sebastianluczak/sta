@@ -218,7 +218,7 @@ func distanceToCar(x, y float64, v Vehicle) float64 {
 
 // walkable reports whether a pedestrian can stand at a point: dry, off buildings and not inside a car.
 func (s *Simulation) walkable(x, y float64) bool {
-	if !s.city.clearFor(x, y, pedRadius) {
+	if !s.city.clearFor(x, y, pedRadius) || s.occupantBlocks(x, y) {
 		return false
 	}
 	for _, car := range s.traffic {
