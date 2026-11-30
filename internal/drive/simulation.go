@@ -10,7 +10,8 @@ const (
 	Width          = 384 * 1.5
 	Height         = 256 * 1.5
 	TicksPerSecond = 60
-	// MaxSpeed is the top forward speed in pixels per second.
+	// MaxSpeed is the top forward speed of the sports car, in pixels per second, and the scale the HUD, engine note
+	// and camera read the player's speed against.
 	MaxSpeed = 130
 
 	stepSeconds = 1.0 / TicksPerSecond
@@ -54,7 +55,9 @@ type Car struct {
 	Speed     float64
 	Slide     float64
 	IsBraking bool
-	Handbrake bool // The rear wheels are locked.
+	Handbrake bool    // The rear wheels are locked.
+	Model     int     // Body style, which picks the handling.
+	Damage    float64 // Wear, which saps the top speed.
 }
 
 // Simulation holds the world geometry, the free-roaming car and everyone else in the city.
@@ -161,7 +164,7 @@ func New() *Simulation {
 
 // Reset returns to the spawn point and repopulates the sidewalks, the streets and the car parks.
 func (s *Simulation) Reset() {
-	s.car = Car{X: 384, Y: 2*blockPitch + roadWidth/2}
+	s.car = Car{X: 384, Y: 2*blockPitch + roadWidth/2, Model: PlayerModel}
 	s.onFoot = false
 	s.walker = Walker{}
 	s.carModel, s.carColour = PlayerModel, PlayerColour
@@ -287,7 +290,8 @@ func (s *Simulation) driveCar(input Input) {
 	case s.onSand():
 		on = groundSand
 	}
-	next = roll(next, input, throttle, topSpeed(s.CarHealth()), on)
+	next.Damage = s.carDamage
+	next = roll(next, input, throttle, carStats[s.carModel], on)
 	var hit *Vehicle
 	wall := !s.city.fits(next.X, next.Y) || s.city.boothBlocks(next.X, next.Y, carRadius)
 	if !wall {
@@ -323,16 +327,16 @@ func (s *Simulation) driveCar(input Input) {
 	s.car = next
 }
 
-func updateSpeed(speed float64, throttle int, top float64) float64 {
+func updateSpeed(speed float64, throttle int, top float64, stats Stats) float64 {
 	if throttle == 0 {
-		return math.Copysign(max(0, math.Abs(speed)-drag*stepSeconds), speed)
+		return math.Copysign(max(0, math.Abs(speed)-stats.Drag*stepSeconds), speed)
 	}
 
 	direction := clamp(float64(throttle), -1, 1)
 	if speed*direction < 0 {
-		return math.Copysign(max(0, math.Abs(speed)-brake*stepSeconds), speed)
+		return math.Copysign(max(0, math.Abs(speed)-stats.Brake*stepSeconds), speed)
 	}
-	return clamp(speed+direction*accel*stepSeconds, -maxReverse, top)
+	return clamp(speed+direction*stats.Accel*stepSeconds, -stats.Reverse, top)
 }
 
 func clamp(value, low, high float64) float64 {

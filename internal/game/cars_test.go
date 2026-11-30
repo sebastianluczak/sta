@@ -41,8 +41,8 @@ func luminance(c color.NRGBA) float64 {
 func TestModelNumberingMatchesTheSimulation(t *testing.T) {
 	t.Parallel()
 
-	if modelPickup+1 != drive.VehicleModels {
-		t.Fatalf("game draws %d models but the simulation hands out %d", modelPickup+1, drive.VehicleModels)
+	if modelCompact+1 != drive.VehicleModels {
+		t.Fatalf("game draws %d models but the simulation hands out %d", modelCompact+1, drive.VehicleModels)
 	}
 	if taxiColour >= len(vehicleBodies) {
 		t.Fatal("taxi colour is not one of the paint jobs")

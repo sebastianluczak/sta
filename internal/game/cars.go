@@ -15,6 +15,8 @@ const (
 	modelVan
 	modelSports
 	modelPickup
+	modelWagon
+	modelCompact
 )
 
 // taxiColour is the index in vehicleBodies of the yellow that sedans wear as taxis.
@@ -58,7 +60,7 @@ func (c *carCanvas) paint(x0, y0, x1, y1 int, paint color.RGBA, lift float64) {
 	for y := y0; y < y1; y++ {
 		for x := x0; x < x1; x++ {
 			shade := rowShade[y-1] * lift
-			if x == 1 || x == 16 {
+			if x == 1 || x == carWidth-2 {
 				shade *= 0.88
 			}
 			c.set(x, y, scale(paint, shade))
@@ -149,6 +151,20 @@ func renderCar(model int, paint color.RGBA, stripe color.RGBA, hasStripe, isTaxi
 		c.paint(9, 2, 11, 8, paint, 1.08)
 		c.glass(11, 2, 13, 8)
 		c.glass(8, 3, 9, 7)
+	case modelWagon:
+		c.cut(image.Pt(1, 1), image.Pt(1, 8), image.Pt(16, 1), image.Pt(16, 8))
+		c.paint(3, 2, 14, 8, paint, 1.1)
+		c.glass(14, 2, 16, 8)
+		c.glass(2, 2, 4, 8)
+		c.glass(6, 2, 8, 8)
+		c.glass(10, 2, 12, 8)
+		mirrorX = 14
+	case modelCompact:
+		c.cut(image.Pt(1, 1), image.Pt(1, 8), image.Pt(16, 1), image.Pt(16, 8))
+		c.paint(4, 2, 13, 8, paint, 1.1)
+		c.glass(12, 2, 14, 8)
+		c.glass(3, 3, 5, 7)
+		mirrorX = 12
 	}
 
 	c.set(mirrorX, 1, scale(paint, 0.6))
