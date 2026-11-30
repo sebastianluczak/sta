@@ -100,8 +100,8 @@ const (
 	gaspBudget = 2
 )
 
-// walkGrid is the floor of a building sampled every few pixels: which points a person can stand on. It is built once
-// and used to check a layout and to route browsers about.
+// walkGrid samples a floor every few pixels: which points a person can stand on. One grid covers a single building's
+// floor; a larger one can cover the whole city. It is built once and used to check a layout and to route people about.
 type walkGrid struct {
 	origin  image.Point
 	columns int
@@ -109,6 +109,7 @@ type walkGrid struct {
 	free    []bool
 }
 
+// newWalkGrid grids a building's floor from its walls and furniture.
 func newWalkGrid(in Interior) *walkGrid {
 	g := &walkGrid{
 		origin:  in.Building.Min,

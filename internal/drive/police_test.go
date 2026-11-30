@@ -1,6 +1,7 @@
 package drive
 
 import (
+	"image"
 	"math"
 	"testing"
 )
@@ -647,5 +648,91 @@ func TestDownedOfficerStopsArrestingAndTheForceCollectsThem(t *testing.T) {
 	s.ticks(copDownSeconds)
 	if len(s.cops) != 0 {
 		t.Errorf("%d officers still on the street after the run-over one was collected", len(s.cops))
+	}
+}
+
+// TestOfficerRoutesAroundACorner puts an officer and the player on opposite sides of a building, with the player
+// tucked round a corner so the straight line is blocked. The officer must walk round the block to reach them rather
+// than grinding into the wall.
+func TestOfficerRoutesAroundACorner(t *testing.T) {
+	t.Parallel()
+
+	s := New()
+	emptyStreet(s)
+	block := s.city.Blocks[0]
+	building := block.Buildings[0]
+	// The officer starts south of the block, the player rounds the south-east corner onto the far side.
+	s.cops = []Cop{{X: float64(building.Min.X) + 10, Y: float64(building.Max.Y) + 20, Health: copHealth}}
+	s.standing(float64(building.Max.X)+20, float64(building.Max.Y)-10)
+	s.heat = starHeat[0]
+
+	startX, startY := s.cops[0].X, s.cops[0].Y
+	closest := math.Inf(1)
+	for range 20 * TicksPerSecond {
+		s.Step(Input{})
+		if len(s.cops) == 0 {
+			break
+		}
+		closest = math.Min(closest, math.Hypot(s.cops[0].X-s.walker.X, s.cops[0].Y-s.walker.Y))
+	}
+	if len(s.cops) == 0 {
+		t.Fatal("the officer vanished before reaching the player")
+	}
+	moved := math.Hypot(s.cops[0].X-startX, s.cops[0].Y-startY)
+	if moved < 40 {
+		t.Errorf("the officer only moved %.0f px round the corner, want it to come round the block", moved)
+	}
+	if closest > 40 {
+		t.Errorf("the officer got no closer than %.0f px round the corner, want it to reach the player", closest)
+	}
+}
+
+// TestOfficerFollowsThePlayerIntoABuilding sends the player inside a building with the officer out on the street, and
+// checks the officer comes through the door after them.
+func TestOfficerFollowsThePlayerIntoABuilding(t *testing.T) {
+	t.Parallel()
+
+	s := New()
+	emptyStreet(s)
+	// Find an enterable building with a door and put the player a little way inside it.
+	var inside image.Point
+	var outside image.Point
+	for _, in := range s.city.Interiors {
+		for _, opening := range in.Openings {
+			if opening.Kind != OpeningDoor {
+				continue
+			}
+			pad := opening.Span.Min.Add(opening.Span.Size().Div(2)).Sub(opening.Inward.Mul(WallThickness + 8))
+			if s.landWalkable(float64(pad.X), float64(pad.Y)) {
+				inside, outside = in.doorInside(opening), pad
+				break
+			}
+		}
+		if inside != (image.Point{}) {
+			break
+		}
+	}
+	if inside == (image.Point{}) {
+		t.Fatal("found no building door to test with")
+	}
+	s.standing(float64(inside.X), float64(inside.Y))
+	// The officer starts out on the street by the door.
+	s.cops = []Cop{{X: float64(outside.X), Y: float64(outside.Y), Health: copHealth}}
+	s.heat = starHeat[0]
+
+	reached := false
+	for range 20 * TicksPerSecond {
+		s.Step(Input{})
+		if len(s.cops) == 0 {
+			break
+		}
+		if math.Hypot(s.cops[0].X-float64(inside.X), s.cops[0].Y-float64(inside.Y)) < 20 {
+			reached = true
+			break
+		}
+	}
+	if !reached {
+		t.Fatalf("the officer never followed the player inside (ended at %.0f, %.0f, player at %v)",
+			s.cops[0].X, s.cops[0].Y, inside)
 	}
 }

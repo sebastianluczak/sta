@@ -1,7 +1,9 @@
 package drive
 
 import (
+	"image"
 	"math"
+	"slices"
 )
 
 const (
@@ -37,6 +39,18 @@ const (
 	MaxHP = 100.0
 )
 
+// How an officer on foot is getting to the player.
+const (
+	copChaseDirect   = iota // Close and in plain sight: walk straight at the player.
+	copChaseOutside         // Outdoors but blocked: route around corners over the sidewalk graph.
+	copChaseEntering        // At a doorway: step through into the building.
+	copChaseInside          // Indoors: route over the building's floor to the player.
+)
+
+// copRepathGoal is how far, in pixels, the player must move from where an officer's route was heading before the
+// officer gives up on it and plots a new one.
+const copRepathGoal = 40.0
+
 // copCarsFor is how many police cars hunt the player at each number of stars.
 var copCarsFor = [6]int{0, 1, 2, 2, 3, 4}
 
@@ -49,6 +63,12 @@ type Cop struct {
 	Health  float64
 
 	fireWait, downFor float64
+
+	// chase is how the officer is getting to the player: straight at them when close and in plain sight, otherwise
+	// routed around corners over the sidewalk graph and into buildings after them. mode is one of copChase*.
+	mode  int
+	route []image.Point // Waypoints left to walk, in world pixels.
+	goal  image.Point   // Where route leads: the player's last-seen spot.
 }
 
 // Cops returns the officers on foot. The slice is only valid until the next Step and is read-only.
@@ -307,7 +327,7 @@ func (s *Simulation) walkCops(stars int, px, py float64) {
 		cop.fireWait = math.Max(0, cop.fireWait-stepSeconds)
 		dx, dy := px-cop.X, py-cop.Y
 		distance := math.Hypot(dx, dy)
-		sees := distance < copShootRange && s.city.sees(cop.X, cop.Y, px, py)
+		sees := distance < copShootRange && s.copSees(cop.X, cop.Y, px, py)
 		armed := stars >= 2
 
 		if armed && sees && cop.fireWait == 0 {
@@ -318,19 +338,8 @@ func (s *Simulation) walkCops(stars int, px, py float64) {
 			}
 		}
 		holdBack := armed && sees && distance < copCloseIn+10
-		if stars > 0 && distance > 1 && !(armed && sees && distance <= copCloseIn+30) && !holdBack {
-			step := copSpeed * stepSeconds
-			nx, ny := dx/distance*step, dy/distance*step
-			moved := 0.0
-			if s.landWalkable(cop.X+nx, cop.Y) {
-				cop.X += nx
-				moved += math.Abs(nx)
-			}
-			if s.landWalkable(cop.X, cop.Y+ny) {
-				cop.Y += ny
-				moved += math.Abs(ny)
-			}
-			cop.Stride += moved
+		if stars > 0 && distance > 1 && !holdBack {
+			s.chaseCop(&cop, px, py, sees, armed, distance)
 		}
 		if distance > 1 {
 			cop.Heading = math.Atan2(dy, dx)
@@ -338,6 +347,294 @@ func (s *Simulation) walkCops(stars int, px, py float64) {
 		live = append(live, cop)
 	}
 	s.cops = live
+}
+
+// copSees reports whether an officer has a clear line to a point: no building in the way out of doors, and no tall
+// furniture in the way when both are under the same roof.
+func (s *Simulation) copSees(x0, y0, x1, y1 float64) bool {
+	if !s.city.sees(x0, y0, x1, y1) {
+		return false
+	}
+	index, ok := s.city.InteriorAt(x1, y1)
+	if !ok {
+		return true
+	}
+	same, inside := s.city.InteriorAt(x0, y0)
+	return inside && same == index && s.city.Interiors[index].sees(x0, y0, x1, y1)
+}
+
+// chaseCop moves one officer towards the player, routing around corners and into buildings when the way is not clear.
+// Close by and in plain sight the officer walks straight at the player; otherwise it follows a route over the open
+// ground, through a doorway and across the floor to where the player was last seen. Once a route is set the officer
+// commits to it, only reworking it when it runs out, the officer gets wedged, or the player moves well away from where
+// the route was heading — recomputing every tick would send the officer back to the corner it is trying to leave.
+func (s *Simulation) chaseCop(cop *Cop, px, py float64, sees, armed bool, distance float64) {
+	if sees && distance <= copShootRange && (!armed || distance > copCloseIn) {
+		// A clear line and close enough to make the arrest: head straight in and drop the route.
+		cop.mode, cop.route = copChaseDirect, nil
+		s.stepCop(cop, px, py)
+		return
+	}
+	goal := image.Pt(int(px), int(py))
+	if sees {
+		cop.goal = goal
+	}
+	// Commit to the route: only rework it when it is spent, the officer is wedged, or — if the player has been
+	// seen — they have moved well away from where the route was heading. Recomputing every tick would keep
+	// sending the officer back to the corner it is trying to leave.
+	stale := len(cop.route) == 0 || sees && distanceSquared(cop.goal, goal) > copRepathGoal*copRepathGoal
+	if !stale {
+		if s.followCop(cop) {
+			return
+		}
+		stale = true // Wedged against something the route did not foresee.
+	}
+	s.routeCop(cop, px, py)
+	s.followCop(cop)
+}
+
+// routeCop works out a fresh set of waypoints for an officer to its remembered goal (the player's last-seen spot).
+func (s *Simulation) routeCop(cop *Cop, px, py float64) {
+	from := image.Pt(int(cop.X), int(cop.Y))
+	goal := cop.goal
+	if goal == (image.Point{}) {
+		goal = image.Pt(int(px), int(py)) // Nothing remembered yet: fall back to where the player is now.
+		cop.goal = goal
+	}
+	cop.route = nil
+
+	// Work out which building, if any, each end is under, and route accordingly.
+	copBuilding, copIn := s.city.InteriorAt(float64(from.X), float64(from.Y))
+	playerBuilding, playerInside := s.city.InteriorAt(float64(goal.X), float64(goal.Y))
+
+	switch {
+	case playerInside && copIn && copBuilding == playerBuilding:
+		// Both under the same roof: cross the floor to the player.
+		cop.mode = copChaseInside
+		cop.route = copRoute(s.city.Interiors[playerBuilding].walkable(), from, goal)
+	case playerInside:
+		// The player is indoors: come out of any building first, then head for their door and step inside.
+		if copIn {
+			if out := s.leaveBuilding(from, copBuilding); len(out) > 0 {
+				cop.mode, cop.route = copChaseOutside, out
+				return
+			}
+		}
+		if door, outside, ok := s.nearestDoor(from, playerBuilding); ok {
+			cop.mode = copChaseEntering
+			cop.route = append(s.outsideRoute(from, outside), door)
+			return
+		}
+		cop.mode = copChaseOutside
+		cop.route = s.outsideRoute(from, goal)
+	case copIn:
+		// The officer is indoors but the player is not: come out through a door.
+		cop.mode = copChaseOutside
+		cop.route = s.leaveBuilding(from, copBuilding)
+	default:
+		cop.mode = copChaseOutside
+		cop.route = s.outsideRoute(from, goal)
+	}
+}
+
+// outsideRoute routes an officer over the sidewalk graph between two points out of doors: to the nearest corner at
+// each end, then along the graph, then straight to the destination. It is the cheap equivalent of a grid search: the
+// graph has a few thousand corners, not the millions of pixels a city-wide grid would hold.
+func (s *Simulation) outsideRoute(from, to image.Point) []image.Point {
+	start, ok1 := s.nearestCorner(from)
+	finish, ok2 := s.nearestCorner(to)
+	if !ok1 || !ok2 {
+		return nil
+	}
+	var route []image.Point
+	if start != from {
+		route = append(route, start)
+	}
+	if hops := s.corners(start, finish); hops != nil {
+		for _, node := range hops {
+			route = append(route, s.city.Nodes[node].Pos)
+		}
+	}
+	if finish != to {
+		route = append(route, to)
+	}
+	return route
+}
+
+// nearestCorner is the sidewalk-graph corner nearest a point that has a path leading away from it.
+func (s *Simulation) nearestCorner(p image.Point) (image.Point, bool) {
+	best, bestDistance, found := 0, math.MaxInt, false
+	for i, node := range s.city.Nodes {
+		if len(node.Links) == 0 {
+			continue
+		}
+		if d := distanceSquared(node.Pos, p); d < bestDistance {
+			best, bestDistance, found = i, d, true
+		}
+	}
+	if !found {
+		return image.Point{}, false
+	}
+	return s.city.Nodes[best].Pos, true
+}
+
+// corners is a breadth-first search over the sidewalk graph from one corner to another, returning the nodes to pass
+// through (excluding the start, including the goal), or nil if the two are not connected.
+func (s *Simulation) corners(start, goal image.Point) []int {
+	startIndex, goalIndex := s.cornerIndex(start), s.cornerIndex(goal)
+	if startIndex < 0 || goalIndex < 0 {
+		return nil
+	}
+	parent := make([]int, len(s.city.Nodes))
+	for i := range parent {
+		parent[i] = -2
+	}
+	parent[startIndex] = -1
+	queue := []int{startIndex}
+	for len(queue) > 0 {
+		node := queue[0]
+		queue = queue[1:]
+		if node == goalIndex {
+			var hops []int
+			for at := goalIndex; parent[at] != -1; at = parent[at] {
+				hops = append(hops, at)
+			}
+			slices.Reverse(hops)
+			return hops
+		}
+		for _, link := range s.city.Nodes[node].Links {
+			if parent[link.To] == -2 {
+				parent[link.To] = node
+				queue = append(queue, link.To)
+			}
+		}
+	}
+	return nil
+}
+
+// cornerIndex is the index of the sidewalk-graph corner at a point, or -1.
+func (s *Simulation) cornerIndex(p image.Point) int {
+	for i, node := range s.city.Nodes {
+		if node.Pos == p {
+			return i
+		}
+	}
+	return -1
+}
+
+// followCop walks an officer along the waypoints left in its route. It reports whether the officer is still making
+// headway; false means it is wedged and the caller should plot a fresh route. A waypoint the officer cannot quite
+// reach — a corner clipped by a wall — is given up on so the officer rounds it instead of freezing against it.
+func (s *Simulation) followCop(cop *Cop) bool {
+	for len(cop.route) > 0 {
+		target := cop.route[0]
+		before := cop.Stride
+		reached := s.stepCop(cop, float64(target.X), float64(target.Y))
+		if reached || cop.Stride > before {
+			if reached {
+				cop.route = cop.route[1:]
+			}
+			return true
+		}
+		// No ground gained this tick: if the officer is close to the waypoint, treat it as reached and move on;
+		// otherwise it is genuinely stuck and needs a new route.
+		if math.Hypot(cop.X-float64(target.X), cop.Y-float64(target.Y)) <= copSpeed*stepSeconds*2 {
+			cop.route = cop.route[1:]
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+// stepCop takes one pace towards a point and reports whether it has been reached. It slides along whatever it cannot
+// walk through, so an officer never sticks fast on a corner.
+func (s *Simulation) stepCop(cop *Cop, tx, ty float64) bool {
+	dx, dy := tx-cop.X, ty-cop.Y
+	remaining := math.Hypot(dx, dy)
+	step := copSpeed * stepSeconds
+	if remaining <= step {
+		cop.X, cop.Y, cop.Stride = tx, ty, cop.Stride+remaining
+		return true
+	}
+	nx, ny := dx/remaining*step, dy/remaining*step
+	moved := 0.0
+	if s.landWalkable(cop.X+nx, cop.Y) {
+		cop.X += nx
+		moved += math.Abs(nx)
+	}
+	if s.landWalkable(cop.X, cop.Y+ny) {
+		cop.Y += ny
+		moved += math.Abs(ny)
+	}
+	cop.Stride += moved
+	return false
+}
+
+// copRoute finds a path over a grid between two points, falling back to the nearest free cell at each end.
+func copRoute(grid *walkGrid, from, to image.Point) []image.Point {
+	start, ok := grid.nearestFree(from)
+	if !ok {
+		return nil
+	}
+	finish, ok := grid.nearestFree(to)
+	if !ok {
+		return nil
+	}
+	route := grid.path(start, finish, nil)
+	if route == nil {
+		return nil
+	}
+	if start != from {
+		route = append([]image.Point{start}, route...)
+	}
+	return route
+}
+
+// nearestDoor is the door of a building nearest a point that can be walked to from out of doors: it returns the point
+// just inside the doorway and the point just outside it.
+func (s *Simulation) nearestDoor(from image.Point, index int) (inside, outside image.Point, ok bool) {
+	in := s.city.Interiors[index]
+	bestDistance := math.Inf(1)
+	for _, opening := range in.Openings {
+		if opening.Kind != OpeningDoor {
+			continue
+		}
+		door := in.doorInside(opening)
+		pad := opening.Span.Min.Add(opening.Span.Size().Div(2)).Sub(opening.Inward.Mul(WallThickness + 6))
+		if d := float64(distanceSquared(door, from)); d < bestDistance && s.landWalkable(float64(pad.X), float64(pad.Y)) {
+			inside, outside, bestDistance, ok = door, pad, d, true
+		}
+	}
+	return inside, outside, ok
+}
+
+// leaveBuilding routes an officer from inside a building to the open ground just outside its nearest door.
+func (s *Simulation) leaveBuilding(from image.Point, index int) []image.Point {
+	in := s.city.Interiors[index]
+	grid := in.walkable()
+	best, bestRoute, found := math.Inf(1), []image.Point(nil), false
+	for _, opening := range in.Openings {
+		if opening.Kind != OpeningDoor {
+			continue
+		}
+		pad := opening.Span.Min.Add(opening.Span.Size().Div(2)).Sub(opening.Inward.Mul(WallThickness + fleeOutside))
+		if !s.landWalkable(float64(pad.X), float64(pad.Y)) {
+			continue
+		}
+		route := copRoute(grid, from, in.doorInside(opening))
+		if route == nil {
+			continue
+		}
+		route = append(route, pad)
+		if d := float64(distanceSquared(pad, from)); d < best {
+			best, bestRoute, found = d, route, true
+		}
+	}
+	if !found {
+		return nil
+	}
+	return bestRoute
 }
 
 // arrestPlayer builds up an arrest while an officer is holding the player, and busts them when it completes.
