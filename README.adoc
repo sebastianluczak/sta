@@ -4,7 +4,7 @@ image::images/cover.png[]
 
 A spiritual successor for Grand Theft Auto I and II.
 
-IMPORTANT: DOWNLOAD THE LATEST BUILD FROM THE RELEASES PAGE
+IMPORTANT: DOWNLOAD THE LATEST WINDOWS BUILD FROM THE RELEASES PAGE
 
 You can also link:https://itch.io/embed-upload/20961184?color=333333[Play STA on itch.io]!
 
@@ -56,10 +56,11 @@ Project is in early stages of development, with core mechanics and systems still
 The architecture separates simulation (`internal/drive`) from rendering (`internal/game`), allowing deterministic testing of game logic.
 
 Key packages:
-- `internal/drive` - Core simulation (vehicles, pedestrians, physics, police, traffic, interiors)
-- `internal/game` - Rendering layer (sprites, camera, HUD, shaders)
-- `internal/sfx` - Audio system (music, sound effects, mixer, DSP)
-- `internal/store` - Game state persistence
+
+* `internal/drive` - Core simulation (vehicles, pedestrians, physics, police, traffic, interiors)
+* `internal/game` - Rendering layer (sprites, camera, HUD, shaders)
+* `internal/sfx` - Audio system (music, sound effects, mixer, DSP)
+* `internal/store` - Game state persistence
 
 === Development Environment
 
