@@ -56,12 +56,17 @@ func (e menuEntry) label() string {
 	}
 }
 
-// menuEntries lists the choices: resuming only makes sense once a game has been started.
+// menuEntries lists the choices: resuming only makes sense once a game has been started, and a game in a browser tab
+// has nothing to quit to.
 func menuEntries(hasGame bool) []menuEntry {
+	entries := []menuEntry{entryNewGame}
 	if hasGame {
-		return []menuEntry{entryResume, entryNewGame, entryQuit}
+		entries = []menuEntry{entryResume, entryNewGame}
 	}
-	return []menuEntry{entryNewGame, entryQuit}
+	if canQuit {
+		entries = append(entries, entryQuit)
+	}
+	return entries
 }
 
 // stepSelection moves the highlighted entry by delta, wrapping around the ends.

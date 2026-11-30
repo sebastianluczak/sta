@@ -29,6 +29,24 @@ tasks:
       - rm -f ./bin/sta-windows-amd64.exe
       - go build -mod=readonly -trimpath -ldflags=-H=windowsgui -o ./bin/sta-windows-amd64.exe {{.APP}}
 
+  build:web:
+    desc: Build the browser game into dist/web and zip it for itch.io as dist/sta-web.zip
+    env:
+      GOOS: js
+      GOARCH: wasm
+    cmds:
+      - rm -rf ./dist
+      - mkdir -p ./dist/web
+      - go build -mod=readonly -trimpath -ldflags="-s -w" -o ./dist/web/sta.wasm {{.APP}}
+      - cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" ./web/index.html ./dist/web/
+      - cp ./internal/game/pressstart2p.LICENSE.txt ./dist/web/
+      - cd ./dist/web && python3 -m zipfile -c ../sta-web.zip index.html sta.wasm wasm_exec.js pressstart2p.LICENSE.txt
+
+  serve:web:
+    desc: Serve dist/web on http://localhost:8080 to try the browser build
+    cmds:
+      - python3 -m http.server -d ./dist/web --bind 127.0.0.1 8080
+
   test:
     desc: Run the Go tests (no display required)
     cmds:

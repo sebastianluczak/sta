@@ -12,11 +12,17 @@ import (
 func TestMenuEntries(t *testing.T) {
 	t.Parallel()
 
-	if got := menuEntries(false); !slices.Equal(got, []menuEntry{entryNewGame, entryQuit}) {
-		t.Errorf("menu before a game = %v, want NEW GAME and QUIT", got)
+	withQuit := func(entries ...menuEntry) []menuEntry {
+		if canQuit {
+			entries = append(entries, entryQuit)
+		}
+		return entries
 	}
-	if got := menuEntries(true); !slices.Equal(got, []menuEntry{entryResume, entryNewGame, entryQuit}) {
-		t.Errorf("menu in a paused game = %v, want RESUME, NEW GAME and QUIT", got)
+	if got, want := menuEntries(false), withQuit(entryNewGame); !slices.Equal(got, want) {
+		t.Errorf("menu before a game = %v, want %v", got, want)
+	}
+	if got, want := menuEntries(true), withQuit(entryResume, entryNewGame); !slices.Equal(got, want) {
+		t.Errorf("menu in a paused game = %v, want %v", got, want)
 	}
 	for _, entry := range menuEntries(true) {
 		if entry.label() == "" {

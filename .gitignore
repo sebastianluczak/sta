@@ -1,4 +1,5 @@
 bin/
+dist/
 .direnv
 .devenv
 .agents

@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"math"
 	"os"
-	"path/filepath"
 )
 
 const (
@@ -69,25 +69,22 @@ func (s *State) Record(life Life) Records {
 	return broke
 }
 
-// DefaultPath is where the state file lives: the path in the STA_STATE environment variable if there is one, and
-// otherwise ".stastate" in the player's home directory, which is %USERPROFILE% on Windows and $HOME on Linux.
+// DefaultPath is where the state lives: the path in the STA_STATE environment variable if there is one, and otherwise
+// ".stastate" in the player's home directory, which is %USERPROFILE% on Windows and $HOME on Linux. In a browser it is
+// the name of the localStorage entry.
 func DefaultPath() (string, error) {
 	if path := os.Getenv(EnvPath); path != "" {
 		return path, nil
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", fmt.Errorf("find the home directory: %w", err)
-	}
-	return filepath.Join(home, FileName), nil
+	return defaultLocation()
 }
 
 // Load reads the state file. A missing file is not an error: it is a first game, and the state is empty. A file that
 // is not valid JSON is moved aside and reported as ErrCorrupt, with an empty state to carry on with. A file from a
 // newer version of the game is reported as ErrNewer, and the caller should not save over it.
 func Load(path string) (State, error) {
-	data, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
+	data, err := readBlob(path)
+	if errors.Is(err, fs.ErrNotExist) {
 		return State{Version: Version}, nil
 	}
 	if err != nil {
@@ -95,7 +92,7 @@ func Load(path string) (State, error) {
 	}
 	var state State
 	if err := json.Unmarshal(data, &state); err != nil {
-		_ = os.Rename(path, path+".corrupt")
+		quarantine(path)
 		return State{Version: Version}, fmt.Errorf("%w: %v", ErrCorrupt, err)
 	}
 	if state.Version > Version {
@@ -107,37 +104,14 @@ func Load(path string) (State, error) {
 	return state, nil
 }
 
-// Save writes the state file. It writes a temporary file next to it and renames that over it, so a crash or a full disk
-// leaves the old file whole instead of half a new one.
-func Save(path string, state State) (err error) {
+// Save writes the state file. On disk it writes a temporary file next to it and renames that over it, so a crash or a
+// full disk leaves the old file whole instead of half a new one.
+func Save(path string, state State) error {
 	state.Version = Version
 	data, err := json.MarshalIndent(state, "", "  ")
 	if err != nil {
 		return fmt.Errorf("encode state: %w", err)
 	}
 	data = append(data, '\n')
-
-	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-*")
-	if err != nil {
-		return fmt.Errorf("create temporary state file: %w", err)
-	}
-	defer func() {
-		if err != nil {
-			_ = os.Remove(tmp.Name())
-		}
-	}()
-	if _, err = tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return fmt.Errorf("write state file: %w", err)
-	}
-	if err = tmp.Close(); err != nil {
-		return fmt.Errorf("write state file: %w", err)
-	}
-	if err = os.Chmod(tmp.Name(), 0o600); err != nil {
-		return fmt.Errorf("protect state file: %w", err)
-	}
-	if err = os.Rename(tmp.Name(), path); err != nil {
-		return fmt.Errorf("replace state file: %w", err)
-	}
-	return nil
+	return writeBlob(path, data)
 }

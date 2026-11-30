@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sta | Drive</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+             color: #ccc; font: 14px monospace; }
+</style>
+</head>
+<body>
+<div id="loading">Loading...</div>
+<script src="wasm_exec.js"></script>
+<script>
+  const go = new Go();
+  WebAssembly.instantiateStreaming(fetch("sta.wasm"), go.importObject)
+    .then((result) => {
+      document.getElementById("loading").remove();
+      return go.run(result.instance);
+    })
+    .catch((err) => {
+      document.getElementById("loading").textContent = "Failed to start: " + err;
+      console.error(err);
+    });
+</script>
+</body>
+</html>

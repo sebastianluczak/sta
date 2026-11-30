@@ -1,8 +1,12 @@
 = Small Theft Auto
 
+image::images/cover.png[]
+
 A spiritual successor for Grand Theft Auto I and II.
 
 IMPORTANT: DOWNLOAD THE LATEST BUILD FROM THE RELEASES PAGE
+
+You can also link:https://itch.io/embed-upload/20961184?color=333333[Play STA on itch.io]!
 
 image::image.png[First playable version of STA]
 
