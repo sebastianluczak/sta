@@ -6,7 +6,7 @@ A spiritual successor for Grand Theft Auto I and II.
 
 IMPORTANT: DOWNLOAD THE LATEST WINDOWS BUILD FROM THE RELEASES PAGE
 
-You can also link:https://itch.io/embed-upload/20961184?color=333333[Play STA on itch.io]!
+You can also link:https://itch.io/embed-upload/20961184?color=333333[Play STA on itch.io]! (link:https://itch.io/embed-upload/20963718?color=141414[fullscreen link])
 
 image::image.png[First playable version of STA]
 
