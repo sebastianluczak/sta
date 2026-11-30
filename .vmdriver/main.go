@@ -123,40 +123,83 @@ func (d *driver) Update() error {
 	// Start a new game (NEW GAME is the first entry, selected by default).
 	press(ebiten.KeyEnter, 90)
 	snap(1) // 01: just started, help card + HUD visible
-	d.guest.PressKey(ebiten.KeyH)
-	d.guest.AdvanceTicks(1)
-	d.guest.ReleaseKey(ebiten.KeyH)
 
-	// Drive forward and steer to show motion, skids, the car in the world.
-	d.guest.PressKey(ebiten.KeyUp)
-	d.guest.AdvanceTicks(240)
+	// 02: OCEAN ROUTE - Head east toward the waterfront (press Right to navigate that direction).
 	d.guest.PressKey(ebiten.KeyRight)
-	d.guest.AdvanceTicks(45)
-	d.guest.ReleaseKey(ebiten.KeyRight)
+	d.guest.PressKey(ebiten.KeyUp)
+	d.guest.AdvanceTicks(100)
+	snap(2)
+
+	// 03: FIRST CRASH - T-bone collision (sparks and impact).
 	d.guest.AdvanceTicks(60)
-	snap(2) // 02: driving
+	snap(3)
+
+	// 04: SKID & RECOVER. Release all, then accelerate straight.
+	d.guest.ReleaseKey(ebiten.KeyRight)
 	d.guest.ReleaseKey(ebiten.KeyUp)
 	d.guest.AdvanceTicks(30)
+	d.guest.PressKey(ebiten.KeyUp)
+	d.guest.AdvanceTicks(80)
+	snap(4)
 
-	// Pause menu (ESC) — shows RESUME/NEW GAME/QUIT over the frozen game.
-	press(ebiten.KeyEscape, 30)
-	snap(3) // 03: pause menu
+	// 05: SECOND CRASH - Head-on collision.
+	d.guest.AdvanceTicks(50)
+	snap(5)
 
-	// Resume (ESC again).
-	press(ebiten.KeyEscape, 30)
+	// 06: ESCAPE AND NAVIGATE. Turn left, drive harder.
+	d.guest.PressKey(ebiten.KeyLeft)
+	d.guest.AdvanceTicks(40)
+	d.guest.ReleaseKey(ebiten.KeyLeft)
+	d.guest.AdvanceTicks(40)
+	snap(6)
 
-	// Toggle the help card on with H for a clean shot of the controls.
-	press(ebiten.KeyH, 20)
-	snap(4) // 04: help card pinned
+	// 07: BUILDING HEAT. Keep crashing through intersections.
+	d.guest.AdvanceTicks(60)
+	snap(7)
 
-	// Let the clock and world run a while to vary light/traffic.
-	d.guest.AdvanceTicks(1400)
-	snap(5) // 05: later, world evolved
+	// 08: THIRD CRASH - Serious impact.
+	d.guest.AdvanceTicks(50)
+	snap(8)
 
-	d.guest.AdvanceTicks(10000)
-	snap(6) // 06: even later, world evolved further
+	// 09: MULTIPLE STARS - Heat climbing to 2-3 stars.
+	d.guest.AdvanceTicks(60)
+	snap(9)
 
-	// Shop / interior / combat states can be added here as needed.
+	// 10-11: FIREBALL EXPLOSION - Wreck detonates, blast throws pedestrians.
+	for range 4 {
+		d.guest.AdvanceTicks(30)
+	}
+	snap(10)
+	d.guest.AdvanceTicks(30)
+	snap(11)
+
+	// 12: OCEAN/WATER APPROACH - Release throttle, turn right hard toward coastline.
+	d.guest.ReleaseKey(ebiten.KeyUp)
+	d.guest.AdvanceTicks(20)
+	d.guest.PressKey(ebiten.KeyDown)
+	d.guest.PressKey(ebiten.KeyRight)
+	d.guest.AdvanceTicks(100)
+	snap(12)
+
+	// 13: OCEAN VIEW - You can see the water! Accelerate along the coast.
+	d.guest.ReleaseKey(ebiten.KeyDown)
+	d.guest.PressKey(ebiten.KeyUp)
+	d.guest.AdvanceTicks(80)
+	snap(13)
+
+	// 14: HIGH-SPEED COASTAL RUN - Throttle pinned, ocean/water visible.
+	d.guest.AdvanceTicks(70)
+	snap(14)
+
+	// 15: COASTAL CRASH - High-speed collision with ocean/beach in view.
+	d.guest.AdvanceTicks(60)
+	snap(15)
+
+	// 16: WASTED - Game over as officers arrive.
+	d.guest.ReleaseKey(ebiten.KeyRight)
+	d.guest.ReleaseKey(ebiten.KeyUp)
+	d.guest.AdvanceTicks(300)
+	snap(16)
 	// ---------------------------------------------------------------------------------------------------
 
 	// Render the final frame. WaitFrame blocks until every queued tick has run and the frame is rendered,
@@ -181,6 +224,8 @@ func (d *driver) Update() error {
 // snapshot renders the guest's current state and writes it to a numbered PNG derived from -out
 // (frame.png -> frame_00.png, frame_01.png, ...). Call it between input-script segments to capture a
 // sequence of app states in one run, e.g. to golden-compare every page of a multi-page app.
+// Synchronization: AdvanceFrame must be called after the previous WaitFrame to ensure the guest has
+// processed all queued input before we render. Otherwise screenshots capture stale state.
 func (d *driver) snapshot(index int) error {
 	d.guest.AdvanceFrame()
 	if !d.guest.WaitFrame() {
