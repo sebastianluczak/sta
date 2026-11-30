@@ -12,10 +12,9 @@ const repairedSeconds = 1.8
 
 // drawRepairBay paints the repair shop's lot: a dark road through the middle with edge lines, hazard stripes where
 // it meets each street, chevrons showing the way, and a pad with a white cross where the car stops.
-func drawRepairBay(dst *ebiten.Image, lot image.Rectangle) {
+func drawRepairBay(dst *ebiten.Image, lot image.Rectangle, tex groundTextures) {
 	left, right := lot.Min.X+80, lot.Min.X+112
-	asphalt := albedo(30, 34, 48)
-	fill(dst, image.Rect(left, lot.Min.Y, right, lot.Max.Y), asphalt)
+	tileFill(dst, image.Rect(left, lot.Min.Y, right, lot.Max.Y), tex.asphalt)
 
 	yellow, black := albedo(150, 124, 30), albedo(18, 20, 28)
 	for _, x := range [...]int{left, right - 1} {

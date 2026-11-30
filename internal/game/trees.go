@@ -51,6 +51,7 @@ func drawTreeCanopy(radius int, seed uint64) *image.NRGBA {
 	base := color.NRGBA{R: 44, G: 112, B: 62, A: 255}
 	mid := color.NRGBA{R: 62, G: 142, B: 72, A: 255}
 	highlight := color.NRGBA{R: 104, G: 176, B: 88, A: 255}
+	ladder := [...]color.NRGBA{rim, base, mid, highlight}
 
 	size := 2*radius + 2
 	centre := float64(size) / 2
@@ -79,16 +80,26 @@ func drawTreeCanopy(radius int, seed uint64) *image.NRGBA {
 			}
 			lx, ly := (px-top.x)/top.r, (py-top.y)/top.r
 			light := -(lx + ly) / math.Sqrt2
-			switch {
-			case math.Hypot(lx, ly) > 0.82:
+			if math.Hypot(lx, ly) > 0.82 {
 				img.SetNRGBA(x, y, rim)
-			case light > 0.5:
-				img.SetNRGBA(x, y, highlight)
-			case light > -0.15:
-				img.SetNRGBA(x, y, mid)
-			default:
-				img.SetNRGBA(x, y, base)
+				continue
 			}
+			// Single leaves catch more or less light than their neighbours, a step either way on the ladder.
+			shift := 0
+			switch leaf := cellHash(x, y, seed+7); {
+			case leaf < 0.16:
+				shift = -1
+			case leaf > 0.86:
+				shift = 1
+			}
+			tone := 1
+			switch {
+			case light > 0.5:
+				tone = 3
+			case light > -0.15:
+				tone = 2
+			}
+			img.SetNRGBA(x, y, ladder[max(0, min(len(ladder)-1, tone+shift))])
 		}
 	}
 	return img

@@ -27,9 +27,13 @@ func albedo(r, g, b uint8) color.RGBA {
 
 func drawCity(city drive.City) *ebiten.Image {
 	ground := ebiten.NewImage(city.Bounds.Dx(), city.Bounds.Dy())
-	ground.Fill(albedo(32, 36, 51))
+	tex := newGroundTextures()
+	tileFill(ground, ground.Bounds(), tex.asphalt)
+	paintWear(ground, city.StreetsY, city.StreetsX, false)
+	paintWear(ground, city.StreetsX, city.StreetsY, true)
 	for _, deck := range city.Bridges {
-		fill(ground, deck, albedo(44, 48, 66))
+		tileFill(ground, deck, tex.deck)
+		drawExpansionJoints(ground, deck)
 	}
 	paintLanes(ground, city.StreetsY, city.StreetsX, false)
 	paintLanes(ground, city.StreetsX, city.StreetsY, true)
@@ -44,8 +48,9 @@ func drawCity(city drive.City) *ebiten.Image {
 				door = shop.Door
 			}
 		}
-		drawLot(ground, block, door)
+		drawLot(ground, block, door, tex)
 	}
+	drawStreetFurniture(ground, city)
 	drawDoorsteps(ground, city)
 	drawKerb(ground, city.Bounds)
 	drawWater(ground, city)
@@ -215,29 +220,27 @@ func paintLanes(dst *ebiten.Image, lanes, crossings []int, vertical bool) {
 	}
 }
 
-func drawLot(dst *ebiten.Image, block drive.Block, door image.Rectangle) {
+func drawLot(dst *ebiten.Image, block drive.Block, door image.Rectangle, tex groundTextures) {
 	lot := block.Lot
-	fill(dst, lot, albedo(76, 87, 105))
-	surface := albedo(42, 49, 63)
+	tileFill(dst, lot, tex.pavement)
+	surface := tex.concrete
 	switch block.Kind {
 	case drive.BlockPark:
-		surface = albedo(29, 62, 54)
+		surface = tex.grass
 	case drive.BlockParking:
-		surface = albedo(41, 44, 57)
-	case drive.BlockRepair:
-		surface = albedo(52, 58, 72)
-	case drive.BlockGunShop:
-		surface = albedo(46, 50, 62)
+		surface = tex.parking
+	case drive.BlockRepair, drive.BlockGunShop:
+		surface = tex.forecourt
+	case drive.BlockWarehouse:
+		surface = tex.yard
 	}
-	fill(dst, lot.Inset(3), surface)
+	tileFill(dst, lot.Inset(3), surface)
 	mid := lot.Min.Add(lot.Size().Div(2))
 	switch block.Kind {
 	case drive.BlockPark:
-		path := albedo(78, 99, 87)
-		fill(dst, image.Rect(mid.X-6, lot.Min.Y+3, mid.X+6, lot.Max.Y-3), path)
-		fill(dst, image.Rect(lot.Min.X+3, mid.Y-6, lot.Max.X-3, mid.Y+6), path)
+		drawParkPaths(dst, lot, mid, tex.gravel)
 	case drive.BlockRepair:
-		drawRepairBay(dst, lot)
+		drawRepairBay(dst, lot, tex)
 	case drive.BlockGunShop:
 		drawGunShopLot(dst, lot, door)
 	case drive.BlockParking:

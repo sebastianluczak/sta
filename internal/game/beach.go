@@ -46,6 +46,8 @@ func renderTowel(base color.RGBA) *image.NRGBA {
 			}
 			if y == 0 || y == towelWidth-1 {
 				ink = scale(base, 0.85)
+			} else if (x+y)%2 == 0 && ink == scale(base, 1) {
+				ink = scale(base, 0.95) // The weave.
 			}
 			img.SetNRGBA(x, y, ink)
 		}
