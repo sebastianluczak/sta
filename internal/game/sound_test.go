@@ -592,3 +592,58 @@ func TestReadingTheMixerNeverGoesOverFullScale(t *testing.T) {
 		}
 	}
 }
+
+func TestSquealSoundFollowsTheSkid(t *testing.T) {
+	t.Parallel()
+
+	if gain, _ := squealSound(0, drive.MaxSpeed); gain != 0 {
+		t.Errorf("gripping tyres squeal at %.2f", gain)
+	}
+	light, _ := squealSound(0.2, 80)
+	hard, _ := squealSound(1, 80)
+	if !(light > 0 && hard > light && hard <= 1) {
+		t.Errorf("squeal gain %.2f for a light skid and %.2f for a hard one, want it louder when harder and within 1", light, hard)
+	}
+	slowGain, slowPitch := squealSound(1, 30)
+	fastGain, fastPitch := squealSound(1, drive.MaxSpeed)
+	if fastGain <= slowGain || fastPitch <= slowPitch {
+		t.Errorf("a fast skid (%.2f, %.2f) should be louder and higher than a slow one (%.2f, %.2f)", fastGain, fastPitch, slowGain, slowPitch)
+	}
+}
+
+func TestTyresSquealAndMarkTheRoadOnlyWhileScrubbing(t *testing.T) {
+	t.Parallel()
+
+	s, g := newTestSound()
+	tick := func(input drive.Input) {
+		g.sim.Step(input)
+		g.updateSound()
+		g.updateSkids()
+	}
+	for range 3 * drive.TicksPerSecond {
+		tick(drive.Input{Throttle: 1})
+	}
+	if s.squeal != nil || len(g.skids.segments) != 0 {
+		t.Fatal("tyres that grip should neither squeal nor leave marks")
+	}
+	for range 15 {
+		tick(drive.Input{Handbrake: true})
+	}
+	if s.squeal == nil || !s.squeal.Playing() {
+		t.Fatal("locked rear wheels on a moving car did not squeal")
+	}
+	if loudest(s, 4000) < 0.05 {
+		t.Error("the squeal is silent")
+	}
+	if len(g.skids.segments) == 0 {
+		t.Error("locked rear wheels left no marks")
+	}
+	tick(drive.Input{})
+	if s.squeal != nil {
+		t.Error("the squeal should stop as soon as the wheels are free")
+	}
+	s.pause()
+	if s.squeal != nil {
+		t.Error("pausing should end the squeal")
+	}
+}

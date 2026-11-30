@@ -302,7 +302,7 @@ func (s *Simulation) stepCarMission(m *Mission) {
 		switch {
 		case s.carSink >= 1:
 			s.endMission(false, "THE CAR SANK")
-		case math.Hypot(px-float64(m.dropoff.X), py-float64(m.dropoff.Y)) <= dropRadius && math.Abs(s.car.Speed) <= dropMaxSpeed:
+		case math.Hypot(px-float64(m.dropoff.X), py-float64(m.dropoff.Y)) <= dropRadius && s.car.Pace() <= dropMaxSpeed:
 			s.endMission(true, "")
 		default:
 			m.Objective = "TAKE THE CAR TO THE CHOP SHOP"

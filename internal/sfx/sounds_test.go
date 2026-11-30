@@ -55,7 +55,7 @@ func TestBankOneShotsStartAndEndInSilence(t *testing.T) {
 }
 
 func TestBankLoopsAreSeamless(t *testing.T) {
-	for _, id := range []ID{EngineLoop, SirenLoop, PhoneRing} {
+	for _, id := range []ID{EngineLoop, SirenLoop, PhoneRing, SquealLoop} {
 		s := bank.Sound(id, 0)
 		if !s.Loop {
 			t.Errorf("%v should loop", id)
@@ -70,7 +70,7 @@ func TestBankLengths(t *testing.T) {
 	ranges := map[ID][2]float64{
 		Pistol: {0.2, 0.8}, SMG: {0.1, 0.4}, Shotgun: {0.5, 1.2}, Explosion: {1.5, 3}, CrashHeavy: {0.8, 1.6},
 		FootPavement: {0.05, 0.25}, FootWood: {0.05, 0.25}, FootCarpet: {0.05, 0.25}, FootSand: {0.05, 0.3},
-		UIMove: {0.03, 0.2}, DryClick: {0.03, 0.15}, EngineLoop: {1, 1}, SirenLoop: {2, 2}, PhoneRing: {3, 3},
+		UIMove: {0.03, 0.2}, DryClick: {0.03, 0.15}, EngineLoop: {1, 1}, SirenLoop: {2, 2}, PhoneRing: {3, 3}, SquealLoop: {1, 1},
 		Wasted: {1.5, 3}, Coin: {0.4, 1},
 	}
 	for id, want := range ranges {
@@ -199,5 +199,26 @@ func TestWriteWAV(t *testing.T) {
 	}
 	if len(b) != 52 {
 		t.Errorf("file is %d bytes, want 52", len(b))
+	}
+}
+
+func TestBankSquealIsAWhistleOverHiss(t *testing.T) {
+	d := bank.Sound(SquealLoop, 0).Data
+	for _, at := range []float64{0.05, 0.3, 0.6, 0.9} {
+		if f := peakHz(d, int(at*SampleRate)); f < 900 || f > 1500 {
+			t.Errorf("the squeal's loudest tone at %.2fs is %.0f Hz: outside the 900 to 1500 Hz whistle band", at, f)
+		}
+	}
+	var whistle, hiss float64
+	for i, m := range magnitudes(d, 0) {
+		switch f := binHz(i); {
+		case f > 900 && f < 3600:
+			whistle += m * m
+		case f > 4000 && f < 9000:
+			hiss += m * m
+		}
+	}
+	if whistle <= hiss || hiss == 0 {
+		t.Errorf("the squeal has %.1f dB of whistle over its hiss, want the whistle louder but the hiss present", 10*math.Log10(whistle/hiss))
 	}
 }

@@ -28,6 +28,8 @@ const (
 type Input struct {
 	Throttle int // -1 brakes or reverses, 1 drives forward.
 	Steer    int // -1 turns left, 1 turns right.
+	// Handbrake locks the rear wheels while driving: the car slows, and the back end slides out.
+	Handbrake bool
 	// Use gets out of the car, or into the nearest one. While on foot, Throttle and Steer walk north/south and east/west.
 	Use bool
 	// On foot: Fire pulls the trigger, NextWeapon cycles through the weapons owned and Select picks one directly.
@@ -44,12 +46,15 @@ type Impact struct {
 	Speed      float64
 }
 
-// Car is the current pose and signed speed, in pixels, radians and pixels per second.
+// Car is the current pose and velocity, in pixels, radians and pixels per second. Speed is signed and measured along
+// the car's heading; Slide is how fast it is moving sideways, towards its right, which is not zero while it skids.
 type Car struct {
 	X, Y      float64
 	Angle     float64
 	Speed     float64
+	Slide     float64
 	IsBraking bool
+	Handbrake bool // The rear wheels are locked.
 }
 
 // Simulation holds the world geometry, the free-roaming car and everyone else in the city.
@@ -275,34 +280,22 @@ func (s *Simulation) driveCar(input Input) {
 	if s.carDamage >= MaxHealth || inSea {
 		throttle = 0 // The engine is dead, or drowned.
 	}
-	top := topSpeed(s.CarHealth())
-	onSand := s.onSand()
-	if onSand {
-		top *= sandShare
-	}
-	next.IsBraking = next.Speed*float64(throttle) < 0
-	next.Speed = updateSpeed(next.Speed, throttle, top)
+	on := groundRoad
 	switch {
 	case inSea:
-		next.Speed = math.Copysign(math.Max(0, math.Abs(next.Speed)-seaDrag*stepSeconds), next.Speed)
-	case onSand && throttle == 0:
-		next.Speed = math.Copysign(math.Max(0, math.Abs(next.Speed)-sandDrag*stepSeconds), next.Speed)
-	case onSand && math.Abs(next.Speed) > top:
-		next.Speed = math.Copysign(top, next.Speed) // Driving onto sand from a road at speed: the sand grabs the car.
+		on = groundWater
+	case s.onSand():
+		on = groundSand
 	}
-	steer := clamp(float64(input.Steer), -1, 1)
-	steerStrength := clamp(next.Speed/45, -1, 1)
-	next.Angle = math.Remainder(next.Angle+steer*steerStrength*turnRate*stepSeconds, 2*math.Pi)
-	sin, cos := math.Sincos(next.Angle)
-	next.X += cos * next.Speed * stepSeconds
-	next.Y += sin * next.Speed * stepSeconds
+	next = roll(next, input, throttle, topSpeed(s.CarHealth()), on)
 	var hit *Vehicle
 	wall := !s.city.fits(next.X, next.Y) || s.city.boothBlocks(next.X, next.Y, carRadius)
 	if !wall {
 		hit = s.vehicleHitBy(s.car, next)
 	}
 	if wall || hit != nil {
-		if amount := crashDamage(math.Abs(next.Speed)); amount > 0 {
+		pace := next.Pace()
+		if amount := crashDamage(pace); amount > 0 {
 			s.damagePlayerCar(amount)
 			s.hurtVIP(amount * vipCrashShare)
 			if hit != nil {
@@ -312,12 +305,12 @@ func (s *Simulation) driveCar(input Input) {
 				}
 			}
 		}
-		if math.Abs(next.Speed) >= impactMinSpeed {
-			dirX, dirY := math.Copysign(math.Cos(s.car.Angle), next.Speed), math.Copysign(math.Sin(s.car.Angle), next.Speed)
+		if pace >= impactMinSpeed {
+			dirX, dirY := next.travel()
 			impact := Impact{
 				X: s.car.X + dirX*vehicleLength/2, Y: s.car.Y + dirY*vehicleLength/2,
 				DirX: dirX, DirY: dirY,
-				Speed: math.Abs(next.Speed),
+				Speed: pace,
 			}
 			s.impacts = append(s.impacts, impact)
 			if hit != nil && !hit.Mob {
@@ -325,7 +318,7 @@ func (s *Simulation) driveCar(input Input) {
 			}
 		}
 		next.X, next.Y, next.Angle = s.car.X, s.car.Y, s.car.Angle
-		next.Speed = 0
+		next.Speed, next.Slide = 0, 0
 	}
 	s.car = next
 }

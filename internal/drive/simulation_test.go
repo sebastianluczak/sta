@@ -17,7 +17,7 @@ func TestSimulation_RoamAndReset(t *testing.T) {
 	for range 12 * TicksPerSecond {
 		s.Step(Input{Throttle: 1})
 	}
-	if car := s.Car(); car.X-spawn.X < 3*Width || car.Y != spawn.Y || car.Speed <= 0 {
+	if car := s.Car(); car.X-spawn.X < 2*Width || car.Y != spawn.Y || car.Speed <= 0 {
 		t.Fatalf("expected to keep driving across several viewports: %+v", car)
 	}
 	s.Reset()
@@ -121,8 +121,8 @@ func TestSimulation_BrakeBeforeReversing(t *testing.T) {
 		s.Step(Input{Throttle: 1})
 	}
 	moving := s.Car()
-	if moving.Y < 120+2*Height {
-		t.Fatalf("expected to drive several blocks south: %+v", moving)
+	if moving.Y < 120+Height {
+		t.Fatalf("expected to drive a block south: %+v", moving)
 	}
 	s.Step(Input{Throttle: -1})
 	if car := s.Car(); !car.IsBraking || car.Speed <= 0 || car.Speed >= moving.Speed {

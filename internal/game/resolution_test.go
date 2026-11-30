@@ -1,6 +1,11 @@
 package game
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+
+	"github.com/sebastianluczak/sta/internal/drive"
+)
 
 func TestStepResolution(t *testing.T) {
 	tests := []struct {
@@ -25,7 +30,7 @@ func TestStepResolution(t *testing.T) {
 
 func TestWindowTitle(t *testing.T) {
 	got := windowTitle(59.6, 2, 21.5)
-	want := "sta | 21:30 | 60 FPS | 768x512"
+	want := fmt.Sprintf("sta | 21:30 | 60 FPS | %dx%d", int(2*drive.Width), int(2*drive.Height))
 	if got != want {
 		t.Errorf("windowTitle = %q, want %q", got, want)
 	}

@@ -109,7 +109,7 @@ func (s *Simulation) stepRepair() {
 		return
 	}
 	inBay := image.Pt(int(math.Round(s.car.X)), int(math.Round(s.car.Y))).In(s.city.Repair)
-	if inBay && math.Abs(s.car.Speed) <= repairMaxSpeed && s.charge(PurchaseRepair, RepairCost, s.car.X, s.car.Y) {
+	if inBay && s.car.Pace() <= repairMaxSpeed && s.charge(PurchaseRepair, RepairCost, s.car.X, s.car.Y) {
 		s.repairLeft = repairSeconds
 	}
 }

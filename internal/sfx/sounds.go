@@ -49,6 +49,7 @@ const (
 	Thump
 	Wasted
 	Busted
+	SquealLoop
 	Count
 )
 
@@ -61,6 +62,7 @@ var names = [Count]string{
 	SirenLoop: "siren-loop", PhoneRing: "phone-ring", JinglePass: "jingle-pass", JingleFail: "jingle-fail",
 	UIMove: "ui-move", UISelect: "ui-select", UIBack: "ui-back", WeaponSwitch: "weapon-switch", DryClick: "dry-click",
 	Switch: "switch", Crackle: "crackle", Screech: "screech", Thump: "thump", Wasted: "wasted", Busted: "busted",
+	SquealLoop: "squeal-loop",
 }
 
 func (id ID) String() string {
@@ -162,6 +164,7 @@ func NewBank() *Bank {
 		build(Thump, false, one(func() []float32 { return thump(3, 0.22, 110, 50, 0.07, 1) })),
 		build(Wasted, false, one(wasted)),
 		build(Busted, false, one(busted)),
+		build(SquealLoop, true, one(squealLoop)),
 	}
 	made := make([]recipe, len(recipes))
 	var wg sync.WaitGroup
@@ -663,6 +666,38 @@ func screech() []float32 {
 		}
 		return (squeal + 2*bp.tick(n.white())) * attack(t, 0.05) * decay(math.Max(0, t-0.3), 0.15)
 	}), 0.5))
+}
+
+// squealLoop is tyres scrubbing the road for as long as they are wanted: a whistling tone that wanders in pitch, over
+// the hiss of rubber on tarmac. The wobbles are whole numbers of cycles in its one second, so it repeats without a seam.
+func squealLoop() []float32 {
+	const base, swing = 1150.0, 90.0 // Hz.
+	n := newNoise(220)
+	bp := bandpass(3200, 1.2)
+	for i := 0; i < 4000; i++ {
+		bp.tick(n.white())
+	}
+	scrub := loopable(SampleRate, SampleRate/20, func() float64 { return bp.tick(n.white()) })
+	i := 0
+	data := render(1, func(t float64) float64 {
+		// The pitch is base + swing*sin(2π·5t), whose phase is this: a whole number of cycles over the second.
+		phi := 2*math.Pi*base*t - swing/5*math.Cos(2*math.Pi*5*t) + 0.4*math.Sin(2*math.Pi*3*t)
+		tone := math.Sin(phi) + 0.5*math.Sin(2*phi+0.7) + 0.25*math.Sin(3*phi+1.9)
+		grain := 1 + 0.3*math.Sin(2*math.Pi*23*t)
+		v := tone*grain + 2.5*scrub[i]
+		i++
+		return soft(v, 1.4)
+	})
+	// The clipping of a lopsided wave leaves a little DC, which only costs headroom.
+	var mean float64
+	for _, v := range data {
+		mean += float64(v)
+	}
+	mean /= float64(len(data))
+	for i := range data {
+		data[i] -= float32(mean)
+	}
+	return normalize(data, 0.6)
 }
 
 // wasted is the low, falling moan of a life ending.

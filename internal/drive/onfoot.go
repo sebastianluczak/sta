@@ -66,7 +66,7 @@ func doorSpot(x, y, angle, side float64) (float64, float64) {
 
 // getOut leaves the car where it stands, door open, and puts the player beside it.
 func (s *Simulation) getOut() {
-	if math.Abs(s.car.Speed) > s.exitSpeedLimit() {
+	if s.car.Pace() > s.exitSpeedLimit() {
 		return
 	}
 	for _, side := range [...]float64{-1, 1} {
@@ -127,7 +127,7 @@ func (s *Simulation) CarWithinReach() bool {
 
 // CanGetOut reports whether the player is driving slowly enough, and has room beside a door, to step out.
 func (s *Simulation) CanGetOut() bool {
-	if s.onFoot || math.Abs(s.car.Speed) > s.exitSpeedLimit() {
+	if s.onFoot || s.car.Pace() > s.exitSpeedLimit() {
 		return false
 	}
 	for _, side := range [...]float64{-1, 1} {

@@ -29,6 +29,7 @@ type Game struct {
 	lotLamps        []image.Point
 	trees           []tree
 	spillShader     *ebiten.Shader // Draws each pool of spilled strawberry drink.
+	skids           skidMarks      // The rubber the player's tyres have left on the road.
 	sparks          sparkShower
 	vehicleSprites  [drive.VehicleModels][drive.VehicleColors]*ebiten.Image
 	doorSprites     [drive.VehicleColors]*ebiten.Image
@@ -203,6 +204,7 @@ func (g *Game) Update() error {
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyR) {
 		g.sim.Reset()
+		g.skids = skidMarks{}
 		g.sound.reset()
 		g.sound.getIn()
 		g.zoom = 1
@@ -226,7 +228,7 @@ func (g *Game) Update() error {
 	}
 	fire, nextWeapon, selected := combatKeys(ebiten.IsKeyPressed, inpututil.IsKeyJustPressed)
 	simStarted := time.Now()
-	g.sim.Step(drive.Input{Throttle: axis(up, down), Steer: axis(right, left), Use: use, Fire: fire, NextWeapon: nextWeapon, Select: selected})
+	g.sim.Step(drive.Input{Throttle: axis(up, down), Steer: axis(right, left), Handbrake: ebiten.IsKeyPressed(ebiten.KeySpace), Use: use, Fire: fire, NextWeapon: nextWeapon, Select: selected})
 	g.perf.simLast = time.Since(simStarted)
 	for _, splash := range g.sim.Splashes() {
 		g.sparks.drinkBurst(splash.X, splash.Y)
@@ -262,6 +264,7 @@ func (g *Game) Update() error {
 	g.emitEffects()
 	g.emitWaterEffects()
 	g.updateSound()
+	g.updateSkids()
 	g.sparks.step()
 	if busted, seconds := g.sim.Busted(); busted && seconds >= drive.BustedSeconds {
 		g.startGame(true)
@@ -271,7 +274,7 @@ func (g *Game) Update() error {
 		g.startGame(true)
 		return nil
 	}
-	g.zoom = easeZoom(g.zoom, zoomForSpeed(g.sim.Viewpoint().Speed))
+	g.zoom = easeZoom(g.zoom, zoomForSpeed(g.sim.Viewpoint().Pace()))
 	return nil
 }
 
@@ -310,6 +313,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	worldOpts := ebiten.DrawImageOptions{GeoM: view, Filter: filter}
 	screen.DrawImage(g.ground, &worldOpts)
 	g.drawSpills(screen, view, camera.visible, sky)
+	g.drawSkids(screen, view, camera.visible)
 	g.drawTowels(screen, view, camera.visible, filter)
 	g.drawShadows(screen, view, camera.visible, sky)
 	g.drawTrees(screen, view, camera.visible, filter)

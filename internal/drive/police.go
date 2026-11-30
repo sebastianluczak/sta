@@ -179,22 +179,21 @@ func (s *Simulation) carHitsCop(cop Cop) bool {
 	if cop.Down || s.onFoot || s.wasted || s.busted {
 		return false
 	}
-	return math.Abs(s.car.Speed) > pedHitSpeed && math.Hypot(cop.X-s.car.X, cop.Y-s.car.Y) < carRadius+pedRadius
+	return s.car.Pace() > pedHitSpeed && math.Hypot(cop.X-s.car.X, cop.Y-s.car.Y) < carRadius+pedRadius
 }
 
 // knockDownCop throws an officer ahead of the car and leaves them on the ground, which the police take very badly.
 func (s *Simulation) knockDownCop(cop *Cop) {
 	cop.Down, cop.downFor, cop.Health = true, copDownSeconds, 0
-	sin, cos := math.Sincos(s.car.Angle)
-	direction := math.Copysign(1, s.car.Speed)
-	for range int(math.Abs(s.car.Speed) * pedKnockback) {
-		x, y := cop.X+cos*direction, cop.Y+sin*direction
+	cos, sin := s.car.travel()
+	for range int(s.car.Pace() * pedKnockback) {
+		x, y := cop.X+cos, cop.Y+sin
 		if !s.walkable(x, y) {
 			break
 		}
 		cop.X, cop.Y = x, y
 	}
-	s.spillDrink(cop.X, cop.Y, math.Atan2(sin*direction, cos*direction))
+	s.spillDrink(cop.X, cop.Y, math.Atan2(sin, cos))
 	s.commit(CrimeRunOverCop)
 }
 
@@ -344,7 +343,7 @@ func (s *Simulation) walkCops(stars int, px, py float64) {
 // arrestPlayer builds up an arrest while an officer is holding the player, and busts them when it completes.
 func (s *Simulation) arrestPlayer(px, py float64) {
 	holding := false
-	if s.stars() > 0 && !s.wasted && !s.busted && (s.onFoot || math.Abs(s.car.Speed) <= arrestMaxCarSpeed) {
+	if s.stars() > 0 && !s.wasted && !s.busted && (s.onFoot || s.car.Pace() <= arrestMaxCarSpeed) {
 		for _, cop := range s.cops {
 			if !cop.Down && math.Hypot(cop.X-px, cop.Y-py) < arrestReach {
 				holding = true

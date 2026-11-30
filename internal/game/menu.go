@@ -95,6 +95,7 @@ func (g *Game) startGame(keepWallet bool) {
 	}
 	g.wallet = walletDisplay{shown: float64(g.sim.Coins())}
 	g.sparks = newSparkShower()
+	g.skids = skidMarks{}
 	g.hour = startHour
 	g.timeSpeed = 0
 	g.zoom = 1

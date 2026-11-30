@@ -288,7 +288,7 @@ func (h *hud) speedCard() {
 		return
 	}
 
-	speed := g.sim.Car().Speed
+	speed := g.sim.Car().Pace()
 	digits := fmt.Sprintf("%03d", kmh(speed))
 	digitsW := h.width(digits, h.value)
 	barW := digitsW + h.gap + h.width("KM/H", h.label)
@@ -393,7 +393,7 @@ func (h *hud) prompt() {
 var helpLines = [...][2]string{
 	{"WASD / ARROWS", "MOVE"},
 	{"ENTER / F", "USE / GET IN / OUT"},
-	{"SPACE", "FIRE"},
+	{"SPACE", "FIRE / HANDBRAKE"},
 	{"TAB / 1-3", "WEAPON"},
 	{"L", "LIGHTS"},
 	{"M", "MUTE SOUND"},

@@ -168,7 +168,7 @@ func beachPeople(city City, rng *rand.Rand) []Pedestrian {
 }
 
 func (s *Simulation) stepPedestrians() {
-	carSpeed := math.Abs(s.car.Speed)
+	carSpeed := s.car.Pace()
 	for i := range s.peds {
 		ped := &s.peds[i]
 		if ped.Escort {
@@ -205,15 +205,14 @@ func (s *Simulation) knockDown(ped *Pedestrian) {
 	ped.Heading = s.rng.Float64() * 2 * math.Pi
 	s.struck++
 
-	sin, cos := math.Sincos(s.car.Angle)
-	direction := math.Copysign(1, s.car.Speed)
+	cos, sin := s.car.travel()
 	defer func() {
-		s.spillDrink(ped.X, ped.Y, math.Atan2(sin*direction, cos*direction))
+		s.spillDrink(ped.X, ped.Y, math.Atan2(sin, cos))
 		s.award(PayoutHit, hitPayout, ped.X, ped.Y)
 		s.commit(CrimeHit)
 	}()
-	for range int(math.Abs(s.car.Speed) * pedKnockback) {
-		x, y := ped.X+cos*direction, ped.Y+sin*direction
+	for range int(s.car.Pace() * pedKnockback) {
+		x, y := ped.X+cos, ped.Y+sin
 		if !s.city.clearFor(x, y, pedRadius) {
 			return
 		}

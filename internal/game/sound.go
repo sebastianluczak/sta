@@ -61,6 +61,7 @@ var soundSpecs = [sfx.Count]soundSpec{
 	sfx.Thump:        {0.7, 400, 5, 0.1},
 	sfx.Wasted:       {0.8, 0, 9, 0},
 	sfx.Busted:       {0.8, 0, 9, 0},
+	sfx.SquealLoop:   {0.45, 0, 6, 0},
 }
 
 const (
@@ -125,6 +126,7 @@ type soundSystem struct {
 	traffic    *sfx.Voice
 	siren      *sfx.Voice
 	ring       *sfx.Voice
+	squeal     *sfx.Voice
 }
 
 // newSoundSystem opens the audio output and starts the mixer feeding it. It returns nil if there is no output.
@@ -253,7 +255,7 @@ func (s *soundSystem) pause() {
 }
 
 func (s *soundSystem) stopLoops() {
-	for _, voice := range []**sfx.Voice{&s.engine, &s.traffic, &s.siren, &s.ring} {
+	for _, voice := range []**sfx.Voice{&s.engine, &s.traffic, &s.siren, &s.ring, &s.squeal} {
 		if *voice != nil {
 			(*voice).Stop()
 			*voice = nil
@@ -306,6 +308,16 @@ func engineSound(speed, health, sinking, age float64) (gain, pitch float64) {
 	return gain, 0.8 + 1.7*ratio
 }
 
+// squealSound is how loud and how high the player's tyres sound when they scrub the road: a harder skid is louder, and
+// a faster car's squeal is higher.
+func squealSound(skid, pace float64) (gain, pitch float64) {
+	if skid <= 0 {
+		return 0, 1
+	}
+	ratio := math.Min(1, pace/drive.MaxSpeed)
+	return math.Sqrt(math.Min(1, skid)) * (0.5 + 0.5*ratio), 0.85 + 0.45*ratio
+}
+
 // crowd adds up the vehicles of a kind near the listener into one sound: how loud, and where it seems to come from.
 func crowd(vehicles []drive.Vehicle, keep func(drive.Vehicle) bool, ear listener, reach float64) (gain, pan float64) {
 	var total, weighted float64
@@ -328,7 +340,8 @@ func moving(v drive.Vehicle) bool { return !v.Wreck && !v.Empty }
 
 func policeCar(v drive.Vehicle) bool { return v.Cop && moving(v) }
 
-// updateLoops steers the sounds that go on while the world does: the engine, the traffic, the siren and the phone.
+// updateLoops steers the sounds that go on while the world does: the engine, the tyres, the traffic, the siren and the
+// phone.
 func (g *Game) updateLoops(ear listener) {
 	s := g.sound
 	dead := false
@@ -348,6 +361,13 @@ func (g *Game) updateLoops(ear listener) {
 		engineGain, enginePitch = engineSound(g.sim.Speed(), g.sim.CarHealth(), g.sim.Sinking(), s.engineAge)
 	}
 	s.loop(&s.engine, sfx.EngineLoop, engineGain*soundSpecs[sfx.EngineLoop].gain, 0, enginePitch, 0)
+
+	squealGain, squealPitch := 0.0, 1.0
+	if !g.sim.OnFoot() && !dead && g.carOnRoad() {
+		car := g.sim.Car()
+		squealGain, squealPitch = squealSound(car.Skid(), car.Pace())
+	}
+	s.loop(&s.squeal, sfx.SquealLoop, squealGain*soundSpecs[sfx.SquealLoop].gain, 0, squealPitch, 0)
 
 	traffic := g.sim.Traffic()
 	gain, pan := crowd(traffic, moving, ear, trafficReach)

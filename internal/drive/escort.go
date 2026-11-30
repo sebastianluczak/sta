@@ -115,7 +115,7 @@ func (s *Simulation) stepEscortMission(m *Mission) {
 			return
 		}
 		m.Objective = "PICK UP THE MARKED VIP"
-		if math.Hypot(ped.X-px, ped.Y-py) <= pickupReach && math.Abs(s.car.Speed) <= pickupMaxSpeed {
+		if math.Hypot(ped.X-px, ped.Y-py) <= pickupReach && s.car.Pace() <= pickupMaxSpeed {
 			s.peds = slices.Delete(s.peds, i, i+1)
 			m.aboard = true
 			s.refreshPursuit()
@@ -138,7 +138,7 @@ func (s *Simulation) stepEscortDrive(m *Mission) {
 	s.refreshPursuit()
 	s.driveMobs(px, py)
 	m.Objective = "GET THE VIP TO THE SAFE HOUSE"
-	if math.Hypot(px-float64(m.dropoff.X), py-float64(m.dropoff.Y)) <= dropRadius && math.Abs(s.car.Speed) <= dropMaxSpeed {
+	if math.Hypot(px-float64(m.dropoff.X), py-float64(m.dropoff.Y)) <= dropRadius && s.car.Pace() <= dropMaxSpeed {
 		m.Reward = escortReward + int(math.Round(escortBonusMax*m.Health/vipHealth))
 		s.endMission(true, "")
 	}
