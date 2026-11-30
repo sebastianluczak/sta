@@ -23,8 +23,37 @@ const (
 	steerFullAtSpeed = 45.0 // Speed at which the wheel has its full effect: slower, the car turns less.
 )
 
+// Stats is how a body style drives: its top speed, engine, brakes, tyres and steering, in pixels and seconds. The
+// handling constants above are the sports car's, which is the baseline the other styles are varied around.
+type Stats struct {
+	TopSpeed  float64 // Top forward speed on the road, in pixels per second.
+	Accel     float64 // Engine acceleration, in pixels per second squared.
+	Brake     float64 // Braking deceleration, in pixels per second squared.
+	Drag      float64 // Coasting deceleration, in pixels per second squared.
+	Reverse   float64 // Top reverse speed, in pixels per second.
+	TurnRate  float64 // Most the car can turn in a second, in radians.
+	FrontGrip float64 // Sideways acceleration the front tyres hold before they wash out.
+	RearGrip  float64 // Sideways acceleration the rear tyres hold; higher than the front, so the car understeers.
+}
+
+// carStats is the handling of each body style, in the order the game numbers them: sedan, hatch, van, sports, pickup,
+// wagon, compact. The sports car keeps the original handling constants, so the player's first car drives exactly as
+// it always has; the others are varied around it.
+var carStats = [VehicleModels]Stats{
+	{TopSpeed: 118, Accel: 115, Brake: 235, Drag: 65, Reverse: 50, TurnRate: 3.6, FrontGrip: 315, RearGrip: 385},                                    // Sedan
+	{TopSpeed: 122, Accel: 122, Brake: 240, Drag: 65, Reverse: 52, TurnRate: 3.7, FrontGrip: 325, RearGrip: 395},                                    // Hatch
+	{TopSpeed: 100, Accel: 95, Brake: 215, Drag: 60, Reverse: 45, TurnRate: 3.0, FrontGrip: 300, RearGrip: 370},                                     // Van
+	{TopSpeed: MaxSpeed, Accel: accel, Brake: brake, Drag: drag, Reverse: maxReverse, TurnRate: turnRate, FrontGrip: frontGrip, RearGrip: rearGrip}, // Sports
+	{TopSpeed: 110, Accel: 105, Brake: 225, Drag: 62, Reverse: 48, TurnRate: 3.2, FrontGrip: 305, RearGrip: 375},                                    // Pickup
+	{TopSpeed: 120, Accel: 112, Brake: 230, Drag: 64, Reverse: 50, TurnRate: 3.4, FrontGrip: 315, RearGrip: 385},                                    // Wagon
+	{TopSpeed: 126, Accel: 124, Brake: 242, Drag: 66, Reverse: 54, TurnRate: 3.8, FrontGrip: 330, RearGrip: 400},                                    // Compact
+}
+
 // Pace is how fast the car is really travelling, in pixels per second, whichever way it is pointing.
 func (c Car) Pace() float64 { return math.Hypot(c.Speed, c.Slide) }
+
+// Health is how much of the car is left, from MaxHealth down to zero.
+func (c Car) Health() float64 { return MaxHealth - min(MaxHealth, c.Damage) }
 
 // Skid is how hard the tyres are scrubbing the road, from 0 when they grip to 1 when they scream: by sliding sideways,
 // or by dragging locked rear wheels along while the car is moving.
@@ -66,15 +95,16 @@ const (
 
 // roll moves a car one tick across open ground: the engine, brakes and handbrake, the steering and the tyres' grip,
 // and then the move itself. Walls and other cars are the caller's business. throttle is what the engine gets, which is
-// nothing for a dead or drowned car, and top is the car's top speed on the road.
-func roll(car Car, input Input, throttle int, top float64, on ground) Car {
+// nothing for a dead or drowned car, and stats is the car's handling.
+func roll(car Car, input Input, throttle int, stats Stats, on ground) Car {
+	top := topSpeed(car.Model, car.Health())
 	if on == groundSand {
 		top *= sandShare
 	}
 	braking := car.Speed*float64(throttle) < 0
 	car.IsBraking = braking || input.Handbrake
 	car.Handbrake = input.Handbrake
-	car.Speed = updateSpeed(car.Speed, throttle, top)
+	car.Speed = updateSpeed(car.Speed, throttle, top, stats)
 	if input.Handbrake {
 		car.Speed = math.Copysign(max(0, math.Abs(car.Speed)-handbrakeDrag*stepSeconds), car.Speed)
 	}
@@ -93,7 +123,7 @@ func roll(car Car, input Input, throttle int, top float64, on ground) Car {
 		}
 	}
 	car.Angle, car.Speed, car.Slide = steerAndSlide(car.Angle, car.Speed, car.Slide, handling{
-		steer: float64(input.Steer), braking: braking, handbrake: input.Handbrake, grip: grip,
+		steer: float64(input.Steer), braking: braking, handbrake: input.Handbrake, grip: grip, stats: stats,
 	})
 	vx, vy := car.Velocity()
 	car.X += vx * stepSeconds
@@ -107,17 +137,18 @@ type handling struct {
 	braking   bool    // The throttle opposes the way the car is rolling.
 	handbrake bool
 	grip      float64 // Share of the road's grip the ground gives: 1 on tarmac.
+	stats     Stats   // The car's handling.
 }
 
 // steerAndSlide turns the car and lets its sideways speed bleed away, returning the new heading, forward speed and
 // sideways speed after one tick. Speed arrives with the engine and brakes already applied.
 func steerAndSlide(angle, speed, slide float64, h handling) (newAngle, newSpeed, newSlide float64) {
 	pace := math.Hypot(speed, slide)
-	frontLimit := frontGrip * h.grip
+	frontLimit := h.stats.FrontGrip * h.grip
 	if h.handbrake {
 		frontLimit *= 1 + handbrakeYaw
 	}
-	yaw := min(turnRate, frontLimit/max(pace, gripSpeedFloor))
+	yaw := min(h.stats.TurnRate, frontLimit/max(pace, gripSpeedFloor))
 	direction := 1.0
 	if speed < 0 {
 		direction = -1
@@ -130,7 +161,7 @@ func steerAndSlide(angle, speed, slide float64, h handling) (newAngle, newSpeed,
 	sin, cos := math.Sincos(turn)
 	speed, slide = speed*cos+slide*sin, slide*cos-speed*sin
 
-	rear := rearGrip * h.grip
+	rear := h.stats.RearGrip * h.grip
 	switch {
 	case h.handbrake:
 		rear *= handbrakeRear

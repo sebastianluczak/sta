@@ -7,9 +7,9 @@ import (
 
 const (
 	// VehicleColors is the number of paint jobs a traffic or parked car can have.
-	VehicleColors = 9
+	VehicleColors = 13
 	// VehicleModels is the number of body styles: the game draws a different silhouette for each.
-	VehicleModels = 5
+	VehicleModels = 7
 
 	vehicleLength = 18.0
 	vehicleWidth  = 10.0

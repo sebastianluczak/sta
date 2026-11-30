@@ -22,7 +22,10 @@ var vehicleBodies = [drive.VehicleColors]color.RGBA{
 	{R: 236, G: 196, B: 52, A: 255},
 	{R: 230, G: 122, B: 48, A: 255},
 	{R: 40, G: 160, B: 170, A: 255},
-	{R: 225, G: 70, B: 99, A: 255}, // The player's pink: drive.PlayerColour.
+	{R: 225, G: 70, B: 99, A: 255},  // The player's pink: drive.PlayerColour.
+	{R: 124, G: 44, B: 176, A: 255}, // Plum.
+	{R: 92, G: 96, B: 90, A: 255},   // Olive drab.
+	{R: 20, G: 108, B: 88, A: 255},  // Deep teal.
 }
 
 // vehicleTransform places something drawn in a car's own pixel space, offset from its centre, into the world.

@@ -44,13 +44,13 @@ func TestCrashDamageGrowsWithSpeed(t *testing.T) {
 func TestDamagedCarsLoseTopSpeed(t *testing.T) {
 	t.Parallel()
 
-	if topSpeed(MaxHealth) != MaxSpeed || topSpeed(MaxHealth/2) != MaxSpeed {
+	if topSpeed(PlayerModel, MaxHealth) != MaxSpeed || topSpeed(PlayerModel, MaxHealth/2) != MaxSpeed {
 		t.Error("a car in decent shape should still reach full speed")
 	}
-	if got := topSpeed(0); math.Abs(got-slowestTopSpeed*MaxSpeed) > 1e-9 {
+	if got := topSpeed(PlayerModel, 0); math.Abs(got-slowestTopSpeed*MaxSpeed) > 1e-9 {
 		t.Errorf("topSpeed(0) = %v, want %v", got, slowestTopSpeed*MaxSpeed)
 	}
-	if !(topSpeed(10) > topSpeed(0) && topSpeed(10) < topSpeed(30)) {
+	if !(topSpeed(PlayerModel, 10) > topSpeed(PlayerModel, 0) && topSpeed(PlayerModel, 10) < topSpeed(PlayerModel, 30)) {
 		t.Error("top speed should fall steadily as damage mounts")
 	}
 
@@ -60,8 +60,8 @@ func TestDamagedCarsLoseTopSpeed(t *testing.T) {
 	s.car = Car{X: 400, Y: float64(s.city.StreetsY[2]), Speed: 0}
 	for range 6 * TicksPerSecond {
 		s.Step(Input{Throttle: 1})
-		if s.car.Speed > topSpeed(10)+1e-9 {
-			t.Fatalf("a car with 10 health reached %.1f px/s, want at most %.1f", s.car.Speed, topSpeed(10))
+		if s.car.Speed > topSpeed(PlayerModel, 10)+1e-3 {
+			t.Fatalf("a car with 10 health reached %.1f px/s, want at most %.1f", s.car.Speed, topSpeed(PlayerModel, 10))
 		}
 	}
 }

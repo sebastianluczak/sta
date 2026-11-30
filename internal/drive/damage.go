@@ -46,9 +46,11 @@ func (v Vehicle) BurnLeft() float64 { return max(0, burnSeconds-v.Fire) }
 // crashDamage is what hitting something at a speed costs a car.
 func crashDamage(speed float64) float64 { return max(0, (speed-crashSafeSpeed)*crashPerSpeed) }
 
-// topSpeed is the fastest a car with this much health can go: full speed while it is in decent shape.
-func topSpeed(health float64) float64 {
-	return MaxSpeed * (slowestTopSpeed + (1-slowestTopSpeed)*clamp(health/(MaxHealth/2), 0, 1))
+// topSpeed is the fastest a car with this much health can go: full speed while it is in decent shape, falling to a
+// crawl when it is badly damaged, as a share of the body style's own top speed.
+func topSpeed(model int, health float64) float64 {
+	top := carStats[model].TopSpeed
+	return top * (slowestTopSpeed + (1-slowestTopSpeed)*clamp(health/(MaxHealth/2), 0, 1))
 }
 
 // Explosions returns the cars that blew up during the latest Step. The slice is only valid until the next Step.

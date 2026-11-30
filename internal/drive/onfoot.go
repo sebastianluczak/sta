@@ -157,7 +157,7 @@ func (s *Simulation) getIn() {
 		s.parked = append(s.parked[:best], s.parked[best+1:]...)
 	}
 
-	s.car = Car{X: taken.X, Y: taken.Y, Angle: taken.Angle}
+	s.car = Car{X: taken.X, Y: taken.Y, Angle: taken.Angle, Model: taken.Model}
 	s.carModel, s.carColour = taken.Model, taken.Color
 	s.driveMission = taken.Mission
 	s.carDamage, s.carFire, s.carSink = taken.Damage, 0, taken.Sink
