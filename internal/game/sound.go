@@ -113,6 +113,7 @@ type soundSystem struct {
 	mixer      *sfx.Mixer
 	bank       *sfx.Bank
 	player     *audio.Player
+	music      *audio.Player // The background music, or nil if it could not be started.
 	interiorAt func(x, y float64) (int, bool)
 	rng        *rand.Rand
 	muted      bool
@@ -139,6 +140,7 @@ func newSoundSystem(ctx *audio.Context, city drive.City) *soundSystem {
 	player.SetBufferSize(60 * time.Millisecond)
 	player.Play()
 	s.player = player
+	s.music = startMusic(ctx)
 	return s
 }
 
@@ -231,9 +233,15 @@ func (s *soundSystem) toggleMute() {
 	if s.muted {
 		s.mixer.SetMaster(0)
 		s.stopLoops()
+		if s.music != nil {
+			s.music.Pause()
+		}
 		return
 	}
 	s.mixer.SetMaster(1)
+	if s.music != nil {
+		s.music.Play()
+	}
 	s.beep(sfx.UISelect)
 }
 
