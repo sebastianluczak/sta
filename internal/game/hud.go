@@ -615,6 +615,7 @@ func (h *hud) footCard() {
 
 	nextY := healthY + h.label + h.gap*0.6
 	if loot := g.sim.Carrying(); len(loot) > 0 {
+		// Show the loot the player is carrying, including the number of items, capacity, and total value.
 		h.text(fmt.Sprintf("LOOT %d/%d  %d", len(loot), drive.LootCapacity, g.sim.CarriedValue()), h.label, innerX, nextY, coinGold)
 		nextY += h.label + h.gap*0.6
 	}
@@ -627,6 +628,7 @@ func (h *hud) footCard() {
 	}
 	h.text(weaponLine, h.clock, innerX, weaponY, ink)
 	if hint != "" {
+		// Show the hint for firing the weapon if the player has one equipped.
 		h.text(hint, h.label, innerX, weaponY+h.clock+h.gap*0.6, hudDim)
 	}
 }
