@@ -2,7 +2,7 @@ version: "3"
 
 vars:
   APP: ./cmd/sta
-  BIN: ./bin/sta{{exeExt}}
+  BIN: ./bin/sta-linux-amd64
 
 tasks:
   default:
@@ -26,6 +26,7 @@ tasks:
       GOARCH: amd64
       CGO_ENABLED: "0"
     cmds:
+      - task: build
       - rm -f ./bin/sta-windows-amd64.exe
       - go build -mod=readonly -trimpath -ldflags=-H=windowsgui -o ./bin/sta-windows-amd64.exe {{.APP}}
 
