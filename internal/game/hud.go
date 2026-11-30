@@ -159,6 +159,7 @@ func segmentColour(i int) color.RGBA {
 func (g *Game) drawHUD(screen *ebiten.Image, sky skyState) {
 	h := g.newHUD(screen, sky)
 	h.clockCard()
+	h.missionCard()
 	h.wantedCard()
 	h.waterCard()
 	h.repairCard()
@@ -169,6 +170,7 @@ func (g *Game) drawHUD(screen *ebiten.Image, sky skyState) {
 	h.speedCard()
 	h.prompt()
 	h.help()
+	h.g.drawBanner(h.dst)
 }
 
 // clockCard shows the time of day with a sun or moon, the part of the day and the clock speed.
@@ -178,7 +180,7 @@ func (h *hud) clockCard() {
 	lived := fmt.Sprintf("LIVED %s DAYS", formatDays(h.g.life.days()))
 	iconSize := h.clock
 	inner := max(iconSize+h.gap+h.width(timeText, h.clock), h.width(phase, h.label), h.width(lived, h.label))
-	width, height := inner+2*h.pad, 2*h.pad+h.clock+2*(h.gap*0.5+h.label)
+	width, height := inner+2*h.pad, h.clockCardHeight()
 	r := rect(h.margin, h.margin, width, height)
 	h.panel(r, menuAmber, 1)
 
@@ -245,6 +247,7 @@ func (h *hud) minimapCard() float64 {
 			fade(hudBright, 0.8))
 	}
 
+	h.drawMinimapMarkers(crop, left, top, mapW, height)
 	centreX, centreY := left+mapW/2, top+height/2
 	if g.sim.OnFoot() {
 		vector.FillCircle(h.dst, float32(centreX), float32(centreY), float32(h.label*0.5), hudBright, true)
@@ -545,6 +548,11 @@ func renderMinimap(city drive.City) *image.RGBA {
 	}
 	for _, water := range city.Water {
 		paint(toMap(water), minimapWater)
+	}
+	for _, booth := range city.Booths {
+		x, y := booth.Centre()
+		at := image.Pt(int(x), int(y))
+		paint(toMap(image.Rectangle{Min: at, Max: at.Add(image.Pt(1, 1))}), minimapBooth)
 	}
 	for _, deck := range city.Bridges {
 		paint(toMap(deck), minimapRoad)

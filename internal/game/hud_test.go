@@ -6,6 +6,7 @@ import (
 	"math"
 	"testing"
 
+	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/sabre-internal/personal.sebastian-luczak1-ctr/sta/internal/drive"
 )
 
@@ -236,5 +237,53 @@ func TestMinimapMarksEnterableBuildings(t *testing.T) {
 	}
 	if enterable < 100 || plain < 50 || warehouses < 50 || fences != 1 {
 		t.Errorf("%d enterable (%d warehouses, %d fences) and %d solid downtown buildings marked", enterable, warehouses, fences, plain)
+	}
+}
+
+// testHUD builds a HUD for a window of a given height, as the game would.
+func testHUD(t *testing.T, height int) *hud {
+	t.Helper()
+	font, err := newMenuFont()
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := &Game{sim: drive.New(), menuFont: font}
+	return g.newHUD(ebiten.NewImage(height*3/2, height), skyAt(12))
+}
+
+func TestCardsUnderTheClockStartBelowIt(t *testing.T) {
+	t.Parallel()
+
+	for _, height := range []int{384, 768, 1152, 1536} {
+		h := testHUD(t, height)
+		// The clock card has three rows: time, part of the day and speed, and days lived.
+		rows := 2*h.pad + h.clock + 2*(h.gap*0.5+h.label)
+		if got := h.clockCardHeight(); math.Abs(got-rows) > 1e-9 {
+			t.Errorf("height %d: the clock card is %v tall, want its three rows to fit in %v", height, got, rows)
+		}
+		below := h.margin + h.clockCardHeight() + h.gap*0.6
+		if below <= h.margin+2*h.pad+h.clock+h.gap*0.5+h.label {
+			t.Errorf("height %d: cards under the clock start at %v, no lower than the old two-row card ended", height, below)
+		}
+	}
+}
+
+func TestWantedCardIsWideEnoughForEveryCaption(t *testing.T) {
+	t.Parallel()
+
+	for _, height := range []int{384, 768, 1152, 1536} {
+		h := testHUD(t, height)
+		width := h.wantedCardWidth()
+		for _, state := range wantedStates {
+			if need := h.width(wantedLine(state), h.label) + 2*h.pad; need > width+1e-9 {
+				t.Errorf("height %d: %q needs %v but the card is %v wide", height, wantedLine(state), need, width)
+			}
+		}
+		if stars := 2*h.pad + 5*h.label*1.1*2.2; width < stars-1e-9 {
+			t.Errorf("height %d: the card is %v wide, too narrow for its stars (%v)", height, width, stars)
+		}
+	}
+	if len(wantedStates) != 2 || wantedStates[0] != "SEARCHING" || wantedStates[1] != "SPOTTED" {
+		t.Errorf("wanted captions %v changed: check the card still fits them", wantedStates)
 	}
 }

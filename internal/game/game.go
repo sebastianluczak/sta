@@ -78,8 +78,11 @@ type Game struct {
 	hour            float64 // Time of day, 0 to 24.
 	timeSpeed       int     // Index into timeSpeeds.
 	isHeadlightsOn  bool
-	scores          scoreboard  // The player's high scores, kept in a file between games.
-	life            lifeTracker // How the current life is going, and how the last one ended.
+	boothSprite     *ebiten.Image
+	ring            *audio.Player // The sound of the telephone that is ringing, if one is.
+	banner          banner        // The latest word on a mission.
+	scores          scoreboard    // The player's high scores, kept in a file between games.
+	life            lifeTracker   // How the current life is going, and how the last one ended.
 }
 
 var _ ebiten.Game = (*Game)(nil)
@@ -166,6 +169,7 @@ func New() (*Game, error) {
 		hour:            startHour,
 		resolution:      defaultResolution,
 		scores:          loadScoreboard(),
+		boothSprite:     newBoothSprite(),
 		isHeadlightsOn:  true,
 	}, nil
 }
@@ -358,6 +362,7 @@ func (g *Game) Update() error {
 		g.perf.enabled = !g.perf.enabled
 	}
 	g.updateResolution()
+	g.updateRing()
 	if g.mode == screenMenu {
 		return g.updateMenu()
 	}
@@ -411,6 +416,7 @@ func (g *Game) Update() error {
 	g.updateInterior()
 	g.updateHeals()
 	g.checkDeath()
+	g.handleMissionEvents()
 	for _, hit := range g.sim.Impacts() {
 		g.sparks.burst(hit)
 		// play the collision sound
@@ -499,6 +505,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 
 	g.drawRoofs(screen, view, camera.visible, sky)
 	g.drawSigns(screen, view, camera.visible, sky)
+	g.drawBooths(screen, view, camera.visible, filter, sky)
 	g.drawUmbrellas(screen, view, camera.visible, filter, sky)
 	g.drawEmissive(screen, car, view, camera, filter, sky)
 	g.drawInterior(screen, view, filter, sky)
@@ -545,6 +552,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	g.drawPoleHeads(screen, car, view, filter, sky)
 	g.drawPopups(screen, view)
 	g.drawSaid(screen, view)
+	g.drawMarkers(screen, view)
 
 	switch g.mode {
 	case screenMenu:

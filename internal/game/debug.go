@@ -65,8 +65,10 @@ func frameColour(ms float64) (r, gr, b uint8) {
 	}
 }
 
-// clockCardHeight is how tall the clock card is, so the overlay can sit below it.
-func (h *hud) clockCardHeight() float64 { return 2*h.pad + h.clock + h.gap*0.5 + h.label }
+// clockCardHeight is how tall the clock card is: the time, then the part of the day and clock speed, then how long the
+// player has lived. The cards stacked under it start below this, and clockCard draws itself to this height, so they
+// cannot fall out of step.
+func (h *hud) clockCardHeight() float64 { return 2*h.pad + h.clock + 2*(h.gap*0.5+h.label) }
 
 // debugCard is the performance overlay: the figures, then a graph of recent frame times.
 func (h *hud) debugCard(snap debugSnapshot, samples []frameSample) {

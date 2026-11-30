@@ -106,6 +106,9 @@ func (s *Simulation) sellLoot(fenceX, fenceY float64) {
 	}
 	s.coins += total
 	s.earned += total
+	if s.mission != nil && s.mission.Kind == MissionWarehouse {
+		s.mission.Progress += total
+	}
 	s.payouts = append(s.payouts, Payout{Kind: PayoutLoot, Amount: total, Multiplier: 1, X: s.walker.X, Y: s.walker.Y})
 	s.loot = s.loot[:0]
 	s.say(fenceX, fenceY, fenceDeal[int(math.Abs(fenceX+fenceY))%len(fenceDeal)], false)

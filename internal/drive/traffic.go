@@ -48,6 +48,7 @@ type Vehicle struct {
 	Empty       bool    // Nobody is in it: a car the player left behind.
 	Cop         bool    // A police car.
 	Sink        float64 // How far under the sea it has gone, from 0 to 1.
+	Mission     bool    // The car a job is about.
 }
 
 type vec struct{ x, y float64 }

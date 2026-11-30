@@ -109,6 +109,7 @@ type City struct {
 	Repair    image.Rectangle   // The pad in the middle of the repair bay, where a stopped car is repaired.
 	Shops     []Shop            // Shops the player can walk into.
 	Interiors []Interior        // Buildings the player can walk inside.
+	Booths    []Booth           // Telephone booths, which ring with missions.
 	Towels    []Towel           // Towels on the beach.
 	Playable  image.Rectangle   // Everything cars and people can reach: the island, its beach and some of the sea.
 	Water     []image.Rectangle // Solid: the car stops at the shore.
@@ -149,6 +150,7 @@ func newCity() City {
 	}
 	city.addDowntownInteriors()
 	city.addWarehouseInteriors()
+	city.addBooths()
 	if shop := city.Blocks[repairRow*columns+repairCol]; shop.Kind == BlockRepair {
 		city.Repair = image.Rect(80, 70, 112, 122).Add(shop.Lot.Min)
 	}

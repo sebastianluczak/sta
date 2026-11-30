@@ -76,32 +76,40 @@ type Simulation struct {
 	splashes  []Splash
 	laneEdges [][2]int // Every directed street the traffic can drive along.
 
-	explosions []Explosion
-	coins      int // The player's wallet.
-	earned     int // Coins earned in this life, spent or not.
-	chain      int // Earnings so far in the current combo.
-	comboLeft  float64
-	payouts    []Payout
-	purchases  []Purchase
-	repairs    []Repair
-	heals      []Heal
-	said       []Said
-	crowds     map[int][]Occupant   // The people in each building the player has been in, as they are now.
-	alarms     map[int]*alarm       // How frightened each of those crowds is.
-	leftAt     map[int]float64      // When the player last walked out of each building.
-	lastInside int                  // The building the player was in on the last tick, or -1.
-	clock      float64              // Seconds since the game began, for the people in buildings.
-	talks      int                  // Chats had, so the same person says something new each time.
-	loot       []Loot               // What the player is carrying.
-	looted     map[int]map[int]bool // For each interior, which loot crates have been emptied.
-	daytime    bool                 // Whether the warehouses have their day shift of guards on.
-	npcRng     *rand.Rand
-	repairLeft float64 // Seconds of work left on the car in the repair bay.
-	spillCount int     // Pools of drink ever spilled, so each gets its own shape.
-	carSink    float64 // How far under the sea the player's car has gone.
-	drownFor   float64 // How close the player on foot is to drowning.
-	deathCause DeathCause
-	deathSpill bool // The player's own drink has been spilled for dying on foot.
+	explosions    []Explosion
+	coins         int // The player's wallet.
+	earned        int // Coins earned in this life, spent or not.
+	chain         int // Earnings so far in the current combo.
+	comboLeft     float64
+	payouts       []Payout
+	purchases     []Purchase
+	repairs       []Repair
+	heals         []Heal
+	said          []Said
+	crowds        map[int][]Occupant   // The people in each building the player has been in, as they are now.
+	alarms        map[int]*alarm       // How frightened each of those crowds is.
+	leftAt        map[int]float64      // When the player last walked out of each building.
+	lastInside    int                  // The building the player was in on the last tick, or -1.
+	clock         float64              // Seconds since the game began, for the people in buildings.
+	talks         int                  // Chats had, so the same person says something new each time.
+	loot          []Loot               // What the player is carrying.
+	looted        map[int]map[int]bool // For each interior, which loot crates have been emptied.
+	daytime       bool                 // Whether the warehouses have their day shift of guards on.
+	mission       *Mission             // The job the player has taken.
+	missionEvents []MissionEvent
+	missionRng    *rand.Rand
+	ringBooth     int     // The telephone booth that is ringing, or -1.
+	ringLeft      float64 // Seconds before it stops.
+	nextRing      float64 // Seconds until the next call.
+	passed        int     // Missions passed this game.
+	driveMission  bool    // The player is driving the car a job is about.
+	npcRng        *rand.Rand
+	repairLeft    float64 // Seconds of work left on the car in the repair bay.
+	spillCount    int     // Pools of drink ever spilled, so each gets its own shape.
+	carSink       float64 // How far under the sea the player's car has gone.
+	drownFor      float64 // How close the player on foot is to drowning.
+	deathCause    DeathCause
+	deathSpill    bool // The player's own drink has been spilled for dying on foot.
 
 	owned       [weaponKinds]bool
 	ammo        [weaponKinds]int
@@ -133,7 +141,7 @@ type Simulation struct {
 
 // New places the car on a street near the middle of the city.
 func New() *Simulation {
-	s := &Simulation{city: newCity(), daytime: true}
+	s := &Simulation{city: newCity(), daytime: true, missionRng: rand.New(rand.NewPCG(5150, 5150))}
 	s.roads = newRoadGraph(s.city)
 	for a, around := range s.roads.next {
 		for _, b := range around {
@@ -160,6 +168,8 @@ func (s *Simulation) Reset() {
 	s.heals, s.said, s.crowds, s.talks = s.heals[:0], s.said[:0], nil, 0
 	s.alarms, s.leftAt, s.lastInside = nil, map[int]float64{}, -1
 	s.loot, s.looted = nil, nil
+	s.mission, s.ringBooth, s.driveMission = nil, -1, false
+	s.nextRing = firstRingMin + (firstRingMax-firstRingMin)*s.missionRng.Float64()
 	s.npcRng = rand.New(rand.NewPCG(88, 88))
 	s.repairLeft = 0
 	s.hp = MaxHP
@@ -202,6 +212,7 @@ func (s *Simulation) Step(input Input) {
 	s.explosions = s.explosions[:0]
 	s.payouts = s.payouts[:0]
 	s.purchases, s.repairs, s.heals = s.purchases[:0], s.repairs[:0], s.heals[:0]
+	s.missionEvents = s.missionEvents[:0]
 	s.shots, s.bulletHits = s.shots[:0], s.bulletHits[:0]
 	if s.wasted || s.busted || s.repairLeft > 0 {
 		input = Input{} // Dead, arrested, or held in the repair bay.
@@ -249,6 +260,7 @@ func (s *Simulation) Step(input Input) {
 	s.stepBullets()
 	s.stepPolice()
 	s.stepWanted()
+	s.stepMissions()
 	if s.wasted && s.onFoot && !s.deathSpill && !s.city.InSea(s.walker.X, s.walker.Y) {
 		s.deathSpill = true
 		s.spillDrink(s.walker.X, s.walker.Y, s.walker.Heading+math.Pi)
@@ -285,7 +297,7 @@ func (s *Simulation) driveCar(input Input) {
 	next.X += cos * next.Speed * stepSeconds
 	next.Y += sin * next.Speed * stepSeconds
 	var hit *Vehicle
-	wall := !s.city.fits(next.X, next.Y)
+	wall := !s.city.fits(next.X, next.Y) || s.city.boothBlocks(next.X, next.Y, carRadius)
 	if !wall {
 		hit = s.vehicleHitBy(s.car, next)
 	}

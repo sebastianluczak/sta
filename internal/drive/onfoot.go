@@ -77,7 +77,7 @@ func (s *Simulation) getOut() {
 		s.parked = append(s.parked, Vehicle{
 			X: s.car.X, Y: s.car.Y, Angle: s.car.Angle,
 			Color: s.carColour, Model: s.carModel,
-			DoorOpen: true, Empty: true,
+			DoorOpen: true, Empty: true, Mission: s.driveMission,
 			Damage: s.carDamage, Fire: s.carFire, Sink: s.carSink,
 		})
 		s.walker = Walker{X: x, Y: y, Heading: math.Atan2(y-s.car.Y, x-s.car.X)}
@@ -159,6 +159,7 @@ func (s *Simulation) getIn() {
 
 	s.car = Car{X: taken.X, Y: taken.Y, Angle: taken.Angle}
 	s.carModel, s.carColour = taken.Model, taken.Color
+	s.driveMission = taken.Mission
 	s.carDamage, s.carFire, s.carSink = taken.Damage, 0, taken.Sink
 	s.onFoot = false
 	if !taken.Empty {
@@ -218,7 +219,7 @@ func distanceToCar(x, y float64, v Vehicle) float64 {
 
 // walkable reports whether a pedestrian can stand at a point: dry, off buildings and not inside a car.
 func (s *Simulation) walkable(x, y float64) bool {
-	if !s.city.clearFor(x, y, pedRadius) || s.occupantBlocks(x, y) {
+	if !s.city.clearFor(x, y, pedRadius) || s.city.boothBlocks(x, y, pedRadius) || s.occupantBlocks(x, y) {
 		return false
 	}
 	for _, car := range s.traffic {

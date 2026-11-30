@@ -148,6 +148,22 @@ func (h *hud) wantedCardHeight() float64 {
 	return 2*h.pad + h.label*2.2 + h.gap*0.5 + h.label
 }
 
+// wantedStates are the two things the wanted card says under the stars.
+var wantedStates = [...]string{"SEARCHING", "SPOTTED"}
+
+// wantedLine is the card's caption for a state.
+func wantedLine(state string) string { return "WANTED  " + state }
+
+// wantedCardWidth is how wide the wanted card is: wide enough for its five stars and for the longer of its two
+// captions, so the box never changes size, and the text never overflows it, whichever is showing.
+func (h *hud) wantedCardWidth() float64 {
+	width := 5 * h.label * 1.1 * 2.2
+	for _, state := range wantedStates {
+		width = max(width, h.width(wantedLine(state), h.label))
+	}
+	return width + 2*h.pad
+}
+
 // wantedCard shows the player's stars under the clock. They shine steadily while the police can see the player and
 // flash while the police are looking for them.
 func (h *hud) wantedCard() {
@@ -156,7 +172,7 @@ func (h *hud) wantedCard() {
 		return
 	}
 	starSize := h.label * 1.1
-	width := 2*h.pad + 5*starSize*2.2
+	width := h.wantedCardWidth()
 	height := h.wantedCardHeight()
 	x, y := h.margin, h.margin+h.clockCardHeight()+h.gap*0.6
 	h.panel(rect(x, y, width, height), color.RGBA{R: 90, G: 150, B: 255, A: 255}, 1)
@@ -170,11 +186,11 @@ func (h *hud) wantedCard() {
 		}
 		h.star(cx, cy, starSize, ink)
 	}
-	state := "SEARCHING"
+	state := wantedStates[0]
 	if wanted.Seen {
-		state = "SPOTTED"
+		state = wantedStates[1]
 	}
-	h.text("WANTED  "+state, h.label, x+h.pad, y+h.pad+h.label*2.2+h.gap*0.5, hudDim)
+	h.text(wantedLine(state), h.label, x+h.pad, y+h.pad+h.label*2.2+h.gap*0.5, hudDim)
 }
 
 // arrestCard warns the player that an officer has them and shows how long until the cuffs go on.

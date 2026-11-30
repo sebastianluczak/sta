@@ -88,6 +88,11 @@ func (g *Game) drawShadows(screen *ebiten.Image, view ebiten.GeoM, visible image
 				addPolygon(shadowPolygon(roof, cast.dx, cast.dy))
 			}
 		}
+		for _, booth := range g.sim.City().Booths {
+			if booth.Rect.Inset(-int(max(abs(cast.dx), abs(cast.dy))) - 1).Overlaps(visible) {
+				addPolygon(shadowPolygon(booth.Rect, cast.dx*boothShadowScale, cast.dy*boothShadowScale))
+			}
+		}
 		treeDx, treeDy := cast.dx*treeShadowScale, cast.dy*treeShadowScale
 		for _, tree := range g.trees {
 			radius := float64(treeRadii[tree.variant])

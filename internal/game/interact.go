@@ -45,6 +45,8 @@ func interactionLabel(act drive.Interaction) string {
 		return fmt.Sprintf("BUY %s %d", act.Goods.Name(), act.Price)
 	case drive.InteractTalk:
 		return "TALK"
+	case drive.InteractAnswer:
+		return "ANSWER PHONE"
 	case drive.InteractLoot:
 		return fmt.Sprintf("TAKE %s %d", act.Loot.Name(), act.Price)
 	case drive.InteractSell:

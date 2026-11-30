@@ -836,11 +836,12 @@ func (s *Simulation) occupantBlocks(x, y float64) bool {
 type InteractionKind int
 
 const (
-	InteractShop  InteractionKind = iota + 1 // Open the shopkeeper's menu.
-	InteractShelf                            // Buy what is on the shelf.
-	InteractTalk                             // Say something to someone.
-	InteractLoot                             // Take what is on a pallet.
-	InteractSell                             // Sell the loot to the fence.
+	InteractShop   InteractionKind = iota + 1 // Open the shopkeeper's menu.
+	InteractShelf                             // Buy what is on the shelf.
+	InteractTalk                              // Say something to someone.
+	InteractLoot                              // Take what is on a pallet.
+	InteractSell                              // Sell the loot to the fence.
+	InteractAnswer                            // Pick up a ringing telephone.
 )
 
 // Interaction describes what the use key would do for the player where they stand.
@@ -859,6 +860,12 @@ type Interaction struct {
 func (s *Simulation) Interaction() (Interaction, bool) {
 	if !s.onFoot || s.wasted || s.busted {
 		return Interaction{}, false
+	}
+	if s.ringBooth >= 0 {
+		bx, by := s.city.Booths[s.ringBooth].Centre()
+		if math.Hypot(bx-s.walker.X, by-s.walker.Y) <= boothReach {
+			return Interaction{Kind: InteractAnswer}, true
+		}
 	}
 	index, ok := s.Inside()
 	if !ok {
@@ -900,6 +907,8 @@ func (s *Simulation) Interaction() (Interaction, bool) {
 func (s *Simulation) interact(act Interaction) {
 	index, _ := s.Inside()
 	switch act.Kind {
+	case InteractAnswer:
+		s.answerPhone()
 	case InteractShelf:
 		result := BuyWanted
 		switch {

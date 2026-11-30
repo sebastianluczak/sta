@@ -125,6 +125,8 @@ func payoutLabel(kind drive.PayoutKind) string {
 		return "CARJACK"
 	case drive.PayoutLoot:
 		return "LOOT"
+	case drive.PayoutMission:
+		return "MISSION"
 	default:
 		return ""
 	}

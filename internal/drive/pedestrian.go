@@ -42,6 +42,8 @@ type Pedestrian struct {
 	Look    int // Outfit, from 0 to PedLooks-1.
 	// Sunbathing is lying on a towel on the beach, going nowhere until something frightens them.
 	Sunbathing bool
+	// Target is the person a job wants knocked down.
+	Target bool
 
 	speed    float64
 	from, to int     // Sidewalk graph nodes the pedestrian is walking between.

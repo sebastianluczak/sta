@@ -137,6 +137,7 @@ func (g *Game) drawLighting(screen *ebiten.Image, car drive.Car, view ebiten.Geo
 	}
 
 	g.addInteriorSpill(view, camera.visible, sky)
+	g.addBoothGlow(view, camera.visible, sky)
 	g.drawVehicleLights(view, camera.visible, sky)
 	g.drawSparkLights(view, camera.visible)
 	g.drawFireLights(view, camera)
