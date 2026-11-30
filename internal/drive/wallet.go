@@ -44,6 +44,13 @@ func (s *Simulation) Combo() (multiplier int, secondsLeft float64) {
 	return comboMultiplier(s.chain), s.comboLeft
 }
 
+// Earned is how many coins the player has earned in this life, whatever they have spent since. A life runs from a new
+// game or a death to the next death: see StartLife.
+func (s *Simulation) Earned() int { return s.earned }
+
+// StartLife begins counting what the player earns afresh. The wallet itself is not touched: it carries on past a death.
+func (s *Simulation) StartLife() { s.earned = 0 }
+
 // SpendCoins takes coins out of the wallet and reports whether there were enough; nothing is taken if not. It is how
 // shops and repairs will charge the player.
 func (s *Simulation) SpendCoins(amount int) bool {
@@ -56,7 +63,7 @@ func (s *Simulation) SpendCoins(amount int) bool {
 
 // ClearWallet empties the wallet, for a brand new game. Resetting the city keeps it.
 func (s *Simulation) ClearWallet() {
-	s.coins = 0
+	s.coins, s.earned = 0, 0
 	s.endCombo()
 }
 
@@ -79,6 +86,7 @@ func (s *Simulation) award(kind PayoutKind, base int, x, y float64) {
 	s.comboLeft = comboSeconds
 	amount := base * multiplier
 	s.coins += amount
+	s.earned += amount
 	s.payouts = append(s.payouts, Payout{Kind: kind, Amount: amount, Multiplier: multiplier, X: x, Y: y})
 }
 

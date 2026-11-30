@@ -102,6 +102,7 @@ func (g *Game) drawBusted(screen *ebiten.Image) {
 	shadow := float64(2 * u)
 	g.drawTextAt(screen, word, size, x+shadow, y+shadow, color.NRGBA{A: uint8(220 * fadeIn)})
 	g.drawTextAt(screen, word, size, x, y, color.NRGBA{R: 90, G: 150, B: 255, A: uint8(255 * fadeIn)})
+	g.drawLifeSummary(screen, y+size*1.5, fadeIn)
 }
 
 // starPoints is the outline of a five-pointed star, alternately at the outer and inner radius.

@@ -78,6 +78,7 @@ type Simulation struct {
 
 	explosions []Explosion
 	coins      int // The player's wallet.
+	earned     int // Coins earned in this life, spent or not.
 	chain      int // Earnings so far in the current combo.
 	comboLeft  float64
 	payouts    []Payout

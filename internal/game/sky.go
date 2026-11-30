@@ -131,6 +131,9 @@ func (g *Game) updateClock() {
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyN) {
 		g.hour += skipHours
+		g.life.hours += skipHours
 	}
-	g.hour = math.Mod(g.hour+float64(timeSpeeds[g.timeSpeed])/ticksPerGameHour, 24)
+	step := clockStep(g.timeSpeed)
+	g.hour = math.Mod(g.hour+step, 24)
+	g.life.hours += step
 }

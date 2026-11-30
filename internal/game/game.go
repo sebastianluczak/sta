@@ -78,6 +78,8 @@ type Game struct {
 	hour            float64 // Time of day, 0 to 24.
 	timeSpeed       int     // Index into timeSpeeds.
 	isHeadlightsOn  bool
+	scores          scoreboard  // The player's high scores, kept in a file between games.
+	life            lifeTracker // How the current life is going, and how the last one ended.
 }
 
 var _ ebiten.Game = (*Game)(nil)
@@ -163,6 +165,7 @@ func New() (*Game, error) {
 		zoom:            1,
 		hour:            startHour,
 		resolution:      defaultResolution,
+		scores:          loadScoreboard(),
 		isHeadlightsOn:  true,
 	}, nil
 }
@@ -407,6 +410,7 @@ func (g *Game) Update() error {
 	g.wasOnFoot = g.sim.OnFoot()
 	g.updateInterior()
 	g.updateHeals()
+	g.checkDeath()
 	for _, hit := range g.sim.Impacts() {
 		g.sparks.burst(hit)
 		// play the collision sound

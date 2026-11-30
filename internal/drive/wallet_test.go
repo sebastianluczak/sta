@@ -213,3 +213,48 @@ func TestWalletSurvivesResetButNotANewGame(t *testing.T) {
 		t.Error("a new game should not inherit a combo")
 	}
 }
+
+func TestEarnedCountsEverythingMadeEvenOnceSpent(t *testing.T) {
+	t.Parallel()
+
+	s := New()
+	s.award(PayoutCrash, 40, 0, 0)
+	s.award(PayoutHit, 10, 0, 0) // The combo doubles this.
+	earned := s.Earned()
+	if earned != s.Coins() || earned < 50 {
+		t.Fatalf("earned %d with %d in the wallet after two awards, want them equal and at least 50", earned, s.Coins())
+	}
+	if !s.SpendCoins(30) {
+		t.Fatal("could not spend 30")
+	}
+	if s.Earned() != earned || s.Coins() != earned-30 {
+		t.Errorf("spending changed what was earned: earned %d, wallet %d", s.Earned(), s.Coins())
+	}
+	s.loot = []Loot{LootWatches}
+	s.sellLoot(0, 0)
+	if s.Earned() != earned+LootWatches.Value() {
+		t.Errorf("earned %d after selling loot worth %d, want %d", s.Earned(), LootWatches.Value(), earned+LootWatches.Value())
+	}
+}
+
+func TestALifeStartsAfresh(t *testing.T) {
+	t.Parallel()
+
+	s := New()
+	s.award(PayoutCrash, 40, 0, 0)
+	coins := s.Coins()
+	s.StartLife()
+	if s.Earned() != 0 || s.Coins() != coins {
+		t.Errorf("a new life left earned %d and wallet %d, want 0 and the wallet kept at %d", s.Earned(), s.Coins(), coins)
+	}
+	s.Reset()
+	s.award(PayoutCrash, 5, 0, 0)
+	s.Reset()
+	if s.Earned() == 0 {
+		t.Error("resetting the city wiped what this life has earned")
+	}
+	s.ClearWallet()
+	if s.Earned() != 0 || s.Coins() != 0 {
+		t.Errorf("a brand new game left earned %d and wallet %d", s.Earned(), s.Coins())
+	}
+}

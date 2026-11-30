@@ -12,6 +12,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/sabre-internal/personal.sebastian-luczak1-ctr/sta/internal/drive"
+	"github.com/sabre-internal/personal.sebastian-luczak1-ctr/sta/internal/store"
 )
 
 //go:embed pressstart2p.ttf
@@ -96,6 +97,8 @@ func (g *Game) startGame(keepWallet bool) {
 	g.mode = screenPlaying
 	g.menuSelection = 0
 	g.helpTimer = helpSeconds
+	g.life = lifeTracker{}
+	g.sim.StartLife()
 }
 
 func (g *Game) choose(entry menuEntry) error {
@@ -202,6 +205,11 @@ func (g *Game) drawMenu(screen *ebiten.Image) {
 		subtitle, subtitleInk = "PAUSED", menuAmber
 	}
 	g.drawCentred(layer, subtitle, 8, 110, subtitleInk)
+	best := color.Color(menuIdle)
+	if g.scores.state.HighScores != (store.HighScores{}) {
+		best = menuAmber
+	}
+	g.drawCentred(layer, bestLine(g.scores.state.HighScores), 8, 122, best)
 
 	// The choices, with the player's car as the cursor.
 	const top, spacing = 140.0, 26.0

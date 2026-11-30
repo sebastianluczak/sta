@@ -175,9 +175,10 @@ func (g *Game) drawHUD(screen *ebiten.Image, sky skyState) {
 func (h *hud) clockCard() {
 	timeText := formatClock(h.g.hour)
 	phase := phaseName(h.g.hour) + "  " + speedLabel(h.g.timeSpeed)
+	lived := fmt.Sprintf("LIVED %s DAYS", formatDays(h.g.life.days()))
 	iconSize := h.clock
-	inner := max(iconSize+h.gap+h.width(timeText, h.clock), h.width(phase, h.label))
-	width, height := inner+2*h.pad, 2*h.pad+h.clock+h.gap*0.5+h.label
+	inner := max(iconSize+h.gap+h.width(timeText, h.clock), h.width(phase, h.label), h.width(lived, h.label))
+	width, height := inner+2*h.pad, 2*h.pad+h.clock+2*(h.gap*0.5+h.label)
 	r := rect(h.margin, h.margin, width, height)
 	h.panel(r, menuAmber, 1)
 
@@ -185,6 +186,7 @@ func (h *hud) clockCard() {
 	h.sunOrMoon(x+iconSize/2, y+h.clock/2, iconSize/2)
 	h.text(timeText, h.clock, x+iconSize+h.gap, y, hudBright)
 	h.text(phase, h.label, x, y+h.clock+h.gap*0.5, hudDim)
+	h.text(lived, h.label, x, y+h.clock+h.gap*0.5+h.label+h.gap*0.5, hudDim)
 }
 
 // sunOrMoon draws the sun by day and the moon once the street lamps are on.
