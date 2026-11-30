@@ -18,6 +18,7 @@ tasks:
     desc: Build the desktop game into bin/
     cmds:
       - go build -mod=readonly -trimpath -o {{.BIN}} {{.APP}}
+      - task: build:windows
 
   build:windows:
     desc: Build the Windows x64 game into bin/
@@ -26,7 +27,6 @@ tasks:
       GOARCH: amd64
       CGO_ENABLED: "0"
     cmds:
-      - task: build
       - rm -f ./bin/sta-windows-amd64.exe
       - go build -mod=readonly -trimpath -ldflags=-H=windowsgui -o ./bin/sta-windows-amd64.exe {{.APP}}
 
