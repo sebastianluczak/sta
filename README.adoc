@@ -2,8 +2,7 @@
 
 A spiritual successor for Grand Theft Auto I and II.
 
-> [!WARNING]
-> DOWNLOAD THE LATEST BUILD FROM THE RELEASES PAGE
+IMPORTANT: DOWNLOAD THE LATEST BUILD FROM THE RELEASES PAGE
 
 image::image.png[First playable version of STA]
 
