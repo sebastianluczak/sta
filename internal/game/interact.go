@@ -51,6 +51,8 @@ func interactionLabel(act drive.Interaction) string {
 		return fmt.Sprintf("TAKE %s %d", act.Loot.Name(), act.Price)
 	case drive.InteractSell:
 		return fmt.Sprintf("SELL LOOT %d", act.Price)
+	case drive.InteractVault:
+		return fmt.Sprintf("ROB VAULT %d", act.Price)
 	}
 	return ""
 }
@@ -162,8 +164,12 @@ func (g *Game) drawOccupants(screen *ebiten.Image, view ebiten.GeoM, filter ebit
 			g.shadePolygon(screen, view, sweepPolygon(discPoints(o.X, o.Y, pedShadowRadius, pedShadowSegments), 1.4, 2.2), 0.35*opacity)
 		}
 		screen.DrawImage(sprite, &opts)
-		if o.Role == drive.RoleGuard && o.Mood == drive.MoodAlert {
-			drawGunAt(screen, view, filter, g.gunSprites[drive.WeaponPistol], o.X, o.Y, o.Heading, tint, alpha)
+		if o.Role == drive.RoleGuard && o.Mood != drive.MoodDown && (o.Mood == drive.MoodAlert || o.Weapon == drive.WeaponSMG) {
+			weapon := o.Weapon
+			if weapon == drive.WeaponNone {
+				weapon = drive.WeaponPistol
+			}
+			drawGunAt(screen, view, filter, g.gunSprites[weapon], o.X, o.Y, o.Heading, tint, alpha)
 		}
 	}
 }

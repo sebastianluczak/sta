@@ -17,12 +17,14 @@ const (
 	CrimeShopAlarm                   // Firing a gun inside a building, with someone there to call the police.
 	CrimeTrespass                    // Being caught by a warehouse guard.
 	CrimeGuardDown                   // Putting a security guard on the ground.
+	CrimeBankRobbery
 )
 
 // crimeHeat is how much heat each crime adds.
 var crimeHeat = map[Crime]float64{
 	CrimeCrash: 3, CrimeHit: 10, CrimeShot: 3, CrimeShootPed: 20,
 	CrimeCarjack: 15, CrimeShootCop: 10, CrimeCopDown: 80, CrimeRunOverCop: 90, CrimeShopAlarm: 25, CrimeTrespass: 20, CrimeGuardDown: 30,
+	CrimeBankRobbery: 80,
 }
 
 const (

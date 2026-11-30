@@ -37,6 +37,8 @@ func roofTone(block, building int, kind drive.BlockKind) color.RGBA {
 		return albedo(30, 92, 128)
 	case drive.BlockGunShop:
 		return albedo(70, 28, 36)
+	case drive.BlockBank:
+		return albedo(88, 82, 50)
 	}
 	return roofTones[(block+building)%len(roofTones)]
 }

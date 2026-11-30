@@ -437,7 +437,7 @@ func paintFurniture(p vec2, r vec4, kind float, stock float, aa float) vec4 {
 		if along < 2.2 || along > span-2.2 {
 			col = base * 0.62
 		}
-	} else {
+	} else if kind < 10.5 {
 		// A pallet: slats, and unless it has been emptied a stack of cartons coloured by what is in them.
 		q := p - c
 		half := size * 0.5
@@ -474,6 +474,18 @@ func paintFurniture(p vec2, r vec4, kind float, stock float, aa float) vec4 {
 				}
 			}
 			col = carton * (0.65 + 0.35*smoothstep(0.0, 1.5, -inner))
+		}
+	} else {
+		// A steel vault with a wheel; an emptied vault has a dark open door.
+		col = vec3(0.40, 0.44, 0.46)
+		q := p - c
+		if depth > 2.0 {
+			col = vec3(0.25, 0.29, 0.31)
+			if stock < 0.5 {
+				col = vec3(0.08, 0.09, 0.10)
+			} else if abs(length(q)-4.5) < 0.8 || (abs(q.x) < 0.7 && abs(q.y) < 4.5) || (abs(q.y) < 0.7 && abs(q.x) < 4.5) {
+				col = vec3(0.76, 0.70, 0.42)
+			}
 		}
 	}
 	// Every piece has a thin dark edge, which is what makes it look raised off the floor.

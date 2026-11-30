@@ -35,7 +35,7 @@ const (
 	guardRadio       = 0.8 // How long the others take to join the hunt once one has seen the player.
 )
 
-// warehouseRestock is how long the player must stay away for a warehouse to be restocked and its guards replaced.
+// warehouseRestock is how long a player must stay away for a warehouse or bank to be restocked and its guards replaced.
 const warehouseRestock = 300.0
 
 // stepGuard runs one guard for a tick: patrolling until they see the player or hear a shot, then hunting and shooting.
@@ -195,10 +195,15 @@ func (s *Simulation) patrol(in Interior, o *Occupant) {
 func (s *Simulation) guardFires(o *Occupant) {
 	sin, cos := math.Sincos(o.Heading)
 	x, y := o.X+cos*muzzleReach, o.Y+sin*muzzleReach
-	angle := math.Atan2(s.walker.Y-y, s.walker.X-x) + (s.combatRng.Float64()*2-1)*guardSpread
-	s.spawnBullet(x, y, angle, guardBulletSpeed, guardDamage, guardBulletReach, true)
-	s.shots = append(s.shots, Shot{X: x, Y: y, Angle: angle, Cop: true})
-	o.fireWait = guardFireEvery
+	spread, speed, damage, reach, interval := guardSpread, guardBulletSpeed, guardDamage, guardBulletReach, guardFireEvery
+	if o.Weapon == WeaponSMG {
+		spec := weaponSpecs[WeaponSMG]
+		spread, speed, damage, reach, interval = spec.spread, spec.speed, spec.damage, spec.reach, spec.interval
+	}
+	angle := math.Atan2(s.walker.Y-y, s.walker.X-x) + (s.combatRng.Float64()*2-1)*spread
+	s.spawnBullet(x, y, angle, speed, damage, reach, true)
+	s.shots = append(s.shots, Shot{X: x, Y: y, Angle: angle, Cop: true, Weapon: o.Weapon})
+	o.fireWait = interval
 }
 
 // guardRoundHits applies one of the player's rounds to a guard it has reached, if any.

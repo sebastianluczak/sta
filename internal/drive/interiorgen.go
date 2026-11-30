@@ -63,6 +63,16 @@ func (c *City) addWarehouseInteriors() {
 	}
 }
 
+func (c *City) addBankInteriors() {
+	for i := range c.Blocks {
+		block := &c.Blocks[i]
+		if block.Kind == BlockBank {
+			block.Interiors[0] = len(c.Interiors)
+			c.Interiors = append(c.Interiors, generateInterior(block.Buildings[0], InteriorBank))
+		}
+	}
+}
+
 // generateInterior lays out the inside of a building from its footprint alone: of the kind given, or if that is zero of
 // whichever ordinary kind the building's position suggests. A layout that leaves part of the floor cut off is thrown
 // away and another tried; if none works the room is left empty.
@@ -123,6 +133,8 @@ func layoutInterior(building image.Rectangle, kind InteriorKind, rng *rand.Rand,
 			p.warehouse()
 		case InteriorFence:
 			p.fence()
+		case InteriorBank:
+			p.bank()
 		}
 	}
 	lamps, lit := p.lamps()
@@ -158,6 +170,9 @@ func layoutInterior(building image.Rectangle, kind InteriorKind, rng *rand.Rand,
 	populated := in.populate(rng)
 	// A warehouse with hardly anything to steal is not worth the trip.
 	stocked := kind != InteriorWarehouse || !furnish || countKind(in.Furniture, FurnitureLootCrate) >= minPallets
+	if kind == InteriorBank {
+		stocked = countKind(in.Furniture, FurnitureVault) == 1
+	}
 	return in, lit && populated && stocked && in.wellFormed()
 }
 
@@ -205,6 +220,8 @@ func (in *Interior) stock(rng *rand.Rand) {
 func floorFor(kind InteriorKind, rng *rand.Rand) FloorStyle {
 	switch kind {
 	case InteriorCafe:
+		return FloorTiles
+	case InteriorBank:
 		return FloorTiles
 	case InteriorOffice:
 		return FloorCarpet
@@ -396,6 +413,14 @@ func (p *planner) warehouse() {
 	for range 2 + p.rng.IntN(2) {
 		size := 10 + 2*p.rng.IntN(3)
 		p.scatter(FurnitureCrate, 14, size, size, 8)
+	}
+}
+
+func (p *planner) bank() {
+	p.scatter(FurnitureVault, 20, 20, 20, 12)
+	p.scatter(FurnitureCounter, 12, 40, 8, 12)
+	for range 2 {
+		p.scatter(FurnitureDesk, 10, 20, 14, 8)
 	}
 }
 

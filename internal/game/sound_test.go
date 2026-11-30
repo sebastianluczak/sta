@@ -119,6 +119,15 @@ func TestBulletHitsSoundLikeWhatTheyHit(t *testing.T) {
 	}
 }
 
+func TestBankGuardSMGSound(t *testing.T) {
+	t.Parallel()
+
+	cues := shotCues([]drive.Shot{{Cop: true, Weapon: drive.WeaponSMG}}, drive.WeaponPistol)
+	if len(cues) != 1 || cues[0].id != sfx.SMG {
+		t.Fatalf("bank guard shot sounds: %+v", cues)
+	}
+}
+
 func TestCrashesAreHeavyWhenFastAndLouderTheFasterTheyAre(t *testing.T) {
 	t.Parallel()
 

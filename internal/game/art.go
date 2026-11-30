@@ -66,6 +66,7 @@ var doorstepColours = map[drive.InteriorKind]color.RGBA{
 	drive.InteriorLounge:    albedo(70, 28, 60),
 	drive.InteriorWarehouse: albedo(86, 40, 10),
 	drive.InteriorFence:     albedo(64, 18, 78),
+	drive.InteriorBank:      albedo(90, 90, 26),
 }
 
 // doorstep is the pad of pavement just outside a door, a little wider than the door itself.

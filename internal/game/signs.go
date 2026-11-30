@@ -55,6 +55,13 @@ func newSigns(city drive.City, font *text.GoTextFaceSource) []roofSign {
 				centre: block.Lot.Min.Add(image.Pt(96, 112)),
 				lot:    block.Lot,
 			})
+		case drive.BlockBank:
+			building := block.Buildings[0]
+			signs = append(signs, roofSign{
+				image:  newSignImage(font, "BANK", color.RGBA{R: 235, G: 195, B: 80, A: 255}),
+				centre: building.Min.Add(building.Size().Div(2)),
+				lot:    block.Lot,
+			})
 		}
 	}
 	return signs
