@@ -306,18 +306,6 @@ The game has a first playable build with core mechanics implemented. The archite
 
 ---
 
-## 🎯 Key Milestones
-
-| Milestone | Target | Criteria |
-|-----------|--------|----------|
-| **Alpha v0.1** | Now | First playable build ✅ |
-| **Alpha v0.2** | Jan 2027 | Interior system + Robbery MVP + Shops |
-| **Beta v0.5** | Mar 2027 | Story campaign + Mission system + Save/Load |
-| **RC v0.9** | Jun 2027 | Performance optimized + content complete |
-| **v1.0 Release** | Sep 2027 | Full game with 1-2 campaign hours |
-
----
-
 ## 🛠️ Technical Debt & Improvements
 
 ### Architecture
@@ -336,33 +324,3 @@ The game has a first playable build with core mechanics implemented. The archite
 - [ ] Property-based testing for physics
 - [ ] Performance regression tests
 - [ ] Add visual regression tests for rendering
-
----
-
-## 🚫 Out of Scope (For Now)
-
-- Mod support (may revisit)
-- Procedural level generation (hand-crafted world preferred)
-- VR support
-- Console ports (focus on desktop initially)
-- 3D graphics (staying 2D)
-
----
-
-## Contributing
-
-This roadmap is a living document. Contributions and feedback are welcome! Please:
-1. Open an issue to discuss major features
-2. Check the roadmap before starting work
-3. Keep commits focused and well-tested
-4. Update this roadmap when plans change
-
----
-
-## References
-
-- **Tech Stack**: Go 1.25.0, Ebitengine v2.10.6
-- **Build System**: Task (Taskfile.yml)
-- **Testing**: Go standard library testing
-- **Code Quality**: golangci-lint v2.15.0
-- **Architecture**: See CLAUDE.md for detailed design notes
