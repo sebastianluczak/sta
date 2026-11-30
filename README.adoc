@@ -2,18 +2,20 @@
 
 A spiritual successor for Grand Theft Auto I and II.
 
-.First playable version of STA
-image::image.png[]
+> [!WARNING]
+> DOWNLOAD THE LATEST BUILD FROM THE RELEASES PAGE
+
+image::image.png[First playable version of STA]
 
 Some more screenshots:
 
-image:images/day_beach.png[]
-image:images/day_drive.png[]
-image:images/interior_night.png[]
-image:images/shop.png[]
-image:images/robbery.png[]
-image:images/warehouse_job.png[]
-image:images/wasted.png[]
+image:images/day_beach.png[Day at the beach]
+image:images/day_drive.png[Daytime driving]
+image:images/interior_night.png[Interior at night]
+image:images/shop.png[Shop interior]
+image:images/robbery.png[Robbery in progress]
+image:images/warehouse_job.png[Warehouse job]
+image:images/wasted.png[Wasted screen]
 
 == Features
 
@@ -28,25 +30,59 @@ image:images/wasted.png[]
 * Robbery mechanics
 * Police and law enforcement interactions
 
-== Gameplay loop
+== Gameplay Loop
 
-Similar to Grand Theft Auto IV, the gameplay loop involves completing missions, engaging in side activities, and interacting with the open-world environment to progress the story and develop the player's character.
+Similar to Grand Theft Auto VI, the gameplay loop involves completing missions, engaging in side activities, and interacting with the open-world environment to progress the story and develop the player's character.
 
 Players can explore the city freely, participate in various criminal activities, and manage their reputation with law enforcement, all while upgrading their character's abilities and acquiring new vehicles and weapons.
 
 == Development
 
-Project is in super-early stages of development, with core mechanics and systems still being implemented and refined.
+Project is in early stages of development, with core mechanics and systems still being implemented and refined.
 
-Tech stack:
+=== Tech Stack
 
-* Programming language: Go
-* Game engine: Ebitengine
+* Programming language: Go 1.25.0
+* Game engine: Ebitengine v2.10.6
+* Build system: Task (Taskfile.yml)
+* Testing: Go standard library testing
+* Code quality: golangci-lint v2.15.0
+
+=== Architecture
+
+The architecture separates simulation (`internal/drive`) from rendering (`internal/game`), allowing deterministic testing of game logic.
+
+Key packages:
+- `internal/drive` - Core simulation (vehicles, pedestrians, physics, police, traffic, interiors)
+- `internal/game` - Rendering layer (sprites, camera, HUD, shaders)
+- `internal/sfx` - Audio system (music, sound effects, mixer, DSP)
+- `internal/store` - Game state persistence
+
+=== Development Environment
 
 The devenv shell provides the Linux graphics libraries needed to run the game.
 Enter it with `devenv shell`, then run `task build` and `task run`.
 
-== Roadmap
+=== Build & Run
 
-TBD..
+```bash
+# Run the game (development)
+task run
 
+# Build the desktop game
+task build
+
+# Build for Windows x64
+task build:windows
+
+# Run tests (no display required)
+task test
+
+# Format source code
+task fmt
+
+# Run linter
+task lint
+```
+
+Or just download EXE from the releases page.
