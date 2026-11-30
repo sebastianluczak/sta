@@ -222,6 +222,8 @@ func TestMinimapMarksEnterableBuildings(t *testing.T) {
 				case drive.InteriorFence:
 					want = minimapFence
 					fences++
+				case drive.InteriorBank:
+					want = minimapBank
 				}
 				if got := at(sample); got != want {
 					t.Errorf("enterable building %v is %v on the map, want %v", building, got, want)

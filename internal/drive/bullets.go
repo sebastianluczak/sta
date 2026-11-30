@@ -10,7 +10,8 @@ const (
 	bulletRadius = 4.0 // How close to a pedestrian, officer or the player a round must get to hit.
 	// A round that hits a car does this share of its damage to it: cars are tougher than people.
 	carDamageShare = 0.6
-	pedDownShot    = 3.5 // Seconds a bystander stays on the ground after being hit.
+	// TODO: they stay down until emergency services arrive on scene and stay there for some duration.
+	pedDownShot = 3.5 // Seconds a bystander stays on the ground after being hit.
 )
 
 // Bullet is a round in flight.

@@ -55,6 +55,7 @@ type Occupant struct {
 	X, Y    float64
 	Heading float64
 	Stride  float64
+	Weapon  Weapon // The weapon carried by a guard.
 
 	path  []image.Point
 	pause float64
@@ -488,7 +489,7 @@ func (in *Interior) populate(rng *rand.Rand) bool {
 		browsers = 1 + rng.IntN(2)
 	case InteriorGunShop:
 		browsers = 1
-	case InteriorWarehouse, InteriorFence:
+	case InteriorWarehouse, InteriorFence, InteriorBank:
 		browsers = 0
 	default:
 		browsers = rng.IntN(2)
@@ -501,7 +502,7 @@ func (in *Interior) populate(rng *rand.Rand) bool {
 			X: float64(at.At.X) + 0.5, Y: float64(at.At.Y) + 0.5, Heading: at.Facing, pause: 1 + 3*rng.Float64(),
 		})
 	}
-	if in.Kind == InteriorWarehouse {
+	if in.Kind == InteriorWarehouse || in.Kind == InteriorBank {
 		return in.postGuards(front, rng)
 	}
 	return true
@@ -560,9 +561,14 @@ func (in *Interior) postGuards(front image.Point, rng *rand.Rand) bool {
 		return false
 	}
 	for i, at := range starts[:dayGuards] {
+		weapon := WeaponPistol
+		if in.Kind == InteriorBank {
+			weapon = WeaponSMG
+		}
 		in.Occupants = append(in.Occupants, Occupant{
 			Role: RoleGuard, Uniform: UniformGuard, Look: rng.IntN(PedLooks),
-			X: float64(at.X) + 0.5, Y: float64(at.Y) + 0.5, Heading: rng.Float64() * 2 * math.Pi,
+			Weapon: weapon,
+			X:      float64(at.X) + 0.5, Y: float64(at.Y) + 0.5, Heading: rng.Float64() * 2 * math.Pi,
 			health: guardHealth, night: i < nightGuards, pause: 2 * rng.Float64(),
 		})
 	}
@@ -588,11 +594,12 @@ func (s *Simulation) ensureCrowd() (index int, ok bool) {
 	in := s.city.Interiors[index]
 	if left, away := s.leftAt[index]; away {
 		limit := repopulateSeconds
-		if in.Kind == InteriorWarehouse {
+		if in.Kind == InteriorWarehouse || in.Kind == InteriorBank {
 			limit = warehouseRestock
 		}
 		if s.clock-left > limit {
 			delete(s.crowds, index)
+			delete(s.bankOffShift, index)
 			delete(s.alarms, index)
 			delete(s.looted, index)
 		}
@@ -603,13 +610,35 @@ func (s *Simulation) ensureCrowd() (index int, ok bool) {
 			s.crowds = map[int][]Occupant{}
 			s.alarms = map[int]*alarm{}
 		}
-		// A warehouse keeps four guards on in the day and two at night.
 		s.crowds[index] = slices.DeleteFunc(slices.Clone(in.Occupants), func(o Occupant) bool {
-			return o.Role == RoleGuard && !s.daytime && !o.night
+			return in.Kind != InteriorBank && o.Role == RoleGuard && !s.daytime && !o.night
 		})
 		s.alarms[index] = &alarm{quiet: calmAfter}
 	}
+	if in.Kind == InteriorBank {
+		s.changeBankShift(index)
+	}
 	return index, true
+}
+
+func (s *Simulation) changeBankShift(index int) {
+	if s.daytime {
+		if off := s.bankOffShift[index]; len(off) > 0 {
+			s.crowds[index] = append(s.crowds[index], off...)
+			delete(s.bankOffShift, index)
+		}
+		return
+	}
+	if s.bankOffShift == nil {
+		s.bankOffShift = map[int][]Occupant{}
+	}
+	s.crowds[index] = slices.DeleteFunc(s.crowds[index], func(o Occupant) bool {
+		if o.Role == RoleGuard && !o.night {
+			s.bankOffShift[index] = append(s.bankOffShift[index], o)
+			return true
+		}
+		return false
+	})
 }
 
 // alarm is how frightened the people in one building are.
@@ -843,6 +872,7 @@ const (
 	InteractLoot                              // Take what is on a pallet.
 	InteractSell                              // Sell the loot to the fence.
 	InteractAnswer                            // Pick up a ringing telephone.
+	InteractVault                             // Empty a bank vault.
 )
 
 // Interaction describes what the use key would do for the player where they stand.
@@ -899,6 +929,8 @@ func (s *Simulation) Interaction() (Interaction, bool) {
 			best, nearest = Interaction{Kind: InteractShelf, Goods: f.Goods, Price: s.PriceOf(f.Goods), Where: i}, d
 		case f.Kind == FurnitureLootCrate && f.Loot.valid() && !s.looted[index][i] && d <= lootReach && d < nearest:
 			best, nearest = Interaction{Kind: InteractLoot, Loot: f.Loot, Price: f.Loot.Value(), Where: i}, d
+		case f.Kind == FurnitureVault && !s.looted[index][i] && d <= lootReach && d < nearest:
+			best, nearest = Interaction{Kind: InteractVault, Price: bankPayout, Where: i}, d
 		}
 	}
 	return best, nearest < math.Inf(1)
@@ -923,6 +955,8 @@ func (s *Simulation) interact(act Interaction) {
 		}
 	case InteractLoot:
 		s.takeLoot(index, act.Where, act.Loot)
+	case InteractVault:
+		s.robVault(index, act.Where)
 	case InteractSell:
 		o := s.crowds[index][act.Who]
 		s.sellLoot(o.X, o.Y)

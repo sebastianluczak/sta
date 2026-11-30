@@ -102,6 +102,7 @@ func (w Weapon) Blurb() string {
 type Shot struct {
 	X, Y, Angle float64
 	Cop         bool
+	Weapon      Weapon
 }
 
 // Weapon returns what the player is holding.

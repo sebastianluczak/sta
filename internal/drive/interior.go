@@ -30,6 +30,7 @@ const (
 	FurnitureDesk      // A desk with its screen and a chair; the chair is at the south end.
 	FurnitureSofa      // A sofa; its back is against whichever wall is nearest.
 	FurnitureLootCrate // A pallet of goods worth stealing, if its Loot is set.
+	FurnitureVault
 )
 
 // Furniture is something solid standing on the floor.
@@ -67,6 +68,7 @@ const (
 	InteriorLounge
 	InteriorWarehouse // Full of goods, and guarded.
 	InteriorFence     // Buys stolen goods, no questions asked.
+	InteriorBank
 )
 
 // FloorStyle is how the main part of a floor is finished.

@@ -484,9 +484,10 @@ var (
 	minimapWarehous = color.RGBA{R: 112, G: 116, B: 134, A: 255}
 	minimapRepair   = color.RGBA{R: 60, G: 190, B: 200, A: 255}
 	minimapGunShop  = color.RGBA{R: 210, G: 70, B: 80, A: 255}
-	minimapEnter    = color.RGBA{R: 240, G: 190, B: 90, A: 255}  // A building the player can walk into.
-	minimapLoot     = color.RGBA{R: 232, G: 112, B: 52, A: 255}  // A warehouse worth robbing.
-	minimapFence    = color.RGBA{R: 206, G: 84, B: 214, A: 255}  // The fence, who buys what has been stolen.
+	minimapEnter    = color.RGBA{R: 240, G: 190, B: 90, A: 255} // A building the player can walk into.
+	minimapLoot     = color.RGBA{R: 232, G: 112, B: 52, A: 255} // A warehouse worth robbing.
+	minimapFence    = color.RGBA{R: 206, G: 84, B: 214, A: 255} // The fence, who buys what has been stolen.
+	minimapBank     = color.RGBA{R: 225, G: 205, B: 70, A: 255}
 	minimapDoor     = color.RGBA{R: 255, G: 255, B: 255, A: 255} // Its front door.
 	minimapWater    = color.RGBA{R: 26, G: 64, B: 104, A: 255}
 )
@@ -540,6 +541,8 @@ func renderMinimap(city drive.City) *image.RGBA {
 					roof = minimapLoot
 				case drive.InteriorFence:
 					roof = minimapFence
+				case drive.InteriorBank:
+					roof = minimapBank
 				}
 			}
 			paint(toMap(building), roof)
@@ -612,6 +615,7 @@ func (h *hud) footCard() {
 
 	nextY := healthY + h.label + h.gap*0.6
 	if loot := g.sim.Carrying(); len(loot) > 0 {
+		// Show the loot the player is carrying, including the number of items, capacity, and total value.
 		h.text(fmt.Sprintf("LOOT %d/%d  %d", len(loot), drive.LootCapacity, g.sim.CarriedValue()), h.label, innerX, nextY, coinGold)
 		nextY += h.label + h.gap*0.6
 	}
@@ -624,6 +628,7 @@ func (h *hud) footCard() {
 	}
 	h.text(weaponLine, h.clock, innerX, weaponY, ink)
 	if hint != "" {
+		// Show the hint for firing the weapon if the player has one equipped.
 		h.text(hint, h.label, innerX, weaponY+h.clock+h.gap*0.6, hudDim)
 	}
 }

@@ -74,7 +74,7 @@ func (s *Simulation) CarriedValue() int {
 	return total
 }
 
-// Looted reports whether a loot crate of an interior has already been emptied.
+// Looted reports whether a loot crate or vault of an interior has already been emptied.
 func (s *Simulation) Looted(interior, piece int) bool { return s.looted[interior][piece] }
 
 // lootReach is how close to a pallet the player must stand to take what is on it.
@@ -95,6 +95,34 @@ func (s *Simulation) takeLoot(interior, piece int, l Loot) {
 	s.looted[interior][piece] = true
 	s.loot = append(s.loot, l)
 	s.say(s.walker.X, s.walker.Y, fmt.Sprintf("GOT THE %s (%d/%d)", l.Name(), len(s.loot), LootCapacity), false)
+}
+
+const bankPayout = 1000
+
+func (s *Simulation) robVault(interior, piece int) {
+	if s.looted == nil {
+		s.looted = map[int]map[int]bool{}
+	}
+	if s.looted[interior] == nil {
+		s.looted[interior] = map[int]bool{}
+	}
+	if s.looted[interior][piece] {
+		return
+	}
+	s.looted[interior][piece] = true
+	s.coins += bankPayout
+	s.earned += bankPayout
+	s.payouts = append(s.payouts, Payout{Kind: PayoutBank, Amount: bankPayout, Multiplier: 1, X: s.walker.X, Y: s.walker.Y})
+	s.commit(CrimeBankRobbery)
+	s.alarms[interior].raised = true
+	for i := range s.crowds[interior] {
+		guard := &s.crowds[interior][i]
+		if guard.Role == RoleGuard && guard.Mood != MoodDown {
+			s.raiseGuards(s.crowds[interior], guard, s.alarms[interior], false)
+			break
+		}
+	}
+	s.say(s.walker.X, s.walker.Y, "VAULT EMPTIED", false)
 }
 
 // sellLoot hands everything over to the fence and takes the money. The combo does not apply: the fence pays what the
@@ -118,6 +146,5 @@ var fenceDeal = []string{"PLEASURE DOING BUSINESS.", "I NEVER SAW THIS. YOU NEVE
 
 var fenceChatter = []string{"NOTHING TO SELL? THEN WHY ARE YOU HERE?", "BRING ME SOMETHING SHINY.", "THE WAREHOUSES ARE OUT SOUTH AND EAST. I HEAR THEY ARE UNGUARDED. THEY ARE NOT.", "I PAY CASH. NO QUESTIONS."}
 
-// SetDaytime tells the simulation whether it is day: warehouses keep four guards on in the day and two at night, as
-// counted when the player walks in.
+// SetDaytime tells the simulation whether guarded buildings are on the day or night shift.
 func (s *Simulation) SetDaytime(day bool) { s.daytime = day }

@@ -20,6 +20,7 @@ const (
 	PayoutCarjack
 	PayoutLoot    // Selling stolen goods to the fence.
 	PayoutMission // Finishing a job for the phone.
+	PayoutBank
 )
 
 // Payout is coins the player has just earned, and where, for the game to show.

@@ -29,6 +29,8 @@ const (
 	fenceCol, fenceRow = 7, 3
 )
 
+var banks = [...]image.Point{{7, 2}, {8, 4}}
+
 // bridgeStreets lists, in ascending order, the horizontal streets that cross the river.
 var bridgeStreets = [...]int{2, 5, 8, 11}
 
@@ -46,6 +48,7 @@ const (
 	BlockWater
 	BlockRepair  // The drive-through repair shop.
 	BlockGunShop // The gun shop.
+	BlockBank
 )
 
 // Block describes a sidewalk or lot and any solid building footprints.
@@ -150,6 +153,7 @@ func newCity() City {
 	}
 	city.addDowntownInteriors()
 	city.addWarehouseInteriors()
+	city.addBankInteriors()
 	city.addBooths()
 	if shop := city.Blocks[repairRow*columns+repairCol]; shop.Kind == BlockRepair {
 		city.Repair = image.Rect(80, 70, 112, 122).Add(shop.Lot.Min)
@@ -271,6 +275,9 @@ func makeBlock(col, row int, submerged bool) Block {
 			image.Rect(16, 16, 80, 176).Add(origin),
 			image.Rect(112, 16, 176, 176).Add(origin),
 		)
+	case slices.Contains(banks[:], image.Pt(col, row)):
+		block.Kind = BlockBank
+		block.Buildings = append(block.Buildings, image.Rect(16, 24, 176, 168).Add(origin))
 	case slices.Contains(parks[:], image.Pt(col, row)):
 		block.Kind = BlockPark
 	case (col+2*row)%7 == 3:

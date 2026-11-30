@@ -95,14 +95,15 @@ type Simulation struct {
 	heals         []Heal
 	said          []Said
 	crowds        map[int][]Occupant   // The people in each building the player has been in, as they are now.
+	bankOffShift  map[int][]Occupant   // Day-shift bank guards, kept while they are off duty.
 	alarms        map[int]*alarm       // How frightened each of those crowds is.
 	leftAt        map[int]float64      // When the player last walked out of each building.
 	lastInside    int                  // The building the player was in on the last tick, or -1.
 	clock         float64              // Seconds since the game began, for the people in buildings.
 	talks         int                  // Chats had, so the same person says something new each time.
 	loot          []Loot               // What the player is carrying.
-	looted        map[int]map[int]bool // For each interior, which loot crates have been emptied.
-	daytime       bool                 // Whether the warehouses have their day shift of guards on.
+	looted        map[int]map[int]bool // For each interior, which loot crates or vaults have been emptied.
+	daytime       bool                 // Whether guarded buildings have their day shift on.
 	mission       *Mission             // The job the player has taken.
 	missionEvents []MissionEvent
 	missionRng    *rand.Rand
@@ -174,6 +175,7 @@ func (s *Simulation) Reset() {
 	s.payouts = s.payouts[:0]
 	s.purchases, s.repairs = s.purchases[:0], s.repairs[:0]
 	s.heals, s.said, s.crowds, s.talks = s.heals[:0], s.said[:0], nil, 0
+	s.bankOffShift = nil
 	s.alarms, s.leftAt, s.lastInside = nil, map[int]float64{}, -1
 	s.loot, s.looted = nil, nil
 	s.mission, s.ringBooth, s.driveMission = nil, -1, false

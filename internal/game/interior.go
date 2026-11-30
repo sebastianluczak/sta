@@ -194,6 +194,9 @@ func interiorUniforms(in drive.Interior, view ebiten.GeoM, sky skyState, opacity
 		if piece.Kind == drive.FurnitureLootCrate && (looted == nil || !looted(i)) {
 			stock[i] = float32(piece.Loot) // What is on the pallet; left at zero once it has been taken.
 		}
+		if piece.Kind == drive.FurnitureVault && (looted == nil || !looted(i)) {
+			stock[i] = 1
+		}
 	}
 	openings := make([]float32, 4*interiorOpenSlots)
 	openKinds := make([]float32, interiorOpenSlots)

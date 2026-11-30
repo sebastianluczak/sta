@@ -13,6 +13,8 @@ func shotCues(shots []drive.Shot, weapon drive.Weapon) []cue {
 	for _, shot := range shots {
 		c := cue{id: sfx.Pistol, x: shot.X, y: shot.Y}
 		switch {
+		case shot.Cop && shot.Weapon == drive.WeaponSMG:
+			c.id, c.gain = sfx.SMG, 0.75
 		case shot.Cop:
 			c.gain, c.pitch = 0.75, 0.85
 		case weapon == drive.WeaponSMG:
@@ -70,7 +72,7 @@ func payoutCues(payouts []drive.Payout) []cue {
 	var cues []cue
 	for _, p := range payouts {
 		switch p.Kind {
-		case drive.PayoutLoot:
+		case drive.PayoutLoot, drive.PayoutBank:
 			cues = append(cues, cue{id: sfx.CoinBig})
 		case drive.PayoutMission:
 		default:

@@ -177,6 +177,12 @@ func TestLootLabelsAndPayouts(t *testing.T) {
 	if payoutLabel(drive.PayoutLoot) != "LOOT" {
 		t.Errorf("loot payout label %q", payoutLabel(drive.PayoutLoot))
 	}
+	if got := interactionLabel(drive.Interaction{Kind: drive.InteractVault, Price: 1000}); got != "ROB VAULT 1000" {
+		t.Errorf("vault prompt %q", got)
+	}
+	if payoutLabel(drive.PayoutBank) != "BANK" {
+		t.Errorf("bank payout label %q", payoutLabel(drive.PayoutBank))
+	}
 }
 
 func TestGuardSpritesShowTheirStateAndLieDownWhenShot(t *testing.T) {
@@ -244,4 +250,26 @@ func TestPalletsShowWhatIsOnThemUntilTheyAreTaken(t *testing.T) {
 	if taken[rack] != fresh[rack] {
 		t.Error("emptying a pallet changed a rack")
 	}
+}
+
+func TestVaultAppearanceChangesAfterRobbery(t *testing.T) {
+	t.Parallel()
+
+	for _, in := range drive.New().City().Interiors {
+		if in.Kind != drive.InteriorBank {
+			continue
+		}
+		for i, piece := range in.Furniture {
+			if piece.Kind != drive.FurnitureVault {
+				continue
+			}
+			fresh := interiorUniforms(in, ebiten.GeoM{}, skyAt(12), 1, nil)["Goods"].([]float32)
+			empty := interiorUniforms(in, ebiten.GeoM{}, skyAt(12), 1, func(n int) bool { return n == i })["Goods"].([]float32)
+			if fresh[i] != 1 || empty[i] != 0 {
+				t.Fatalf("vault appearance: fresh=%v empty=%v", fresh[i], empty[i])
+			}
+			return
+		}
+	}
+	t.Fatal("no bank vault found")
 }

@@ -10,7 +10,7 @@ func TestEveryLargeDowntownBuildingCanBeEntered(t *testing.T) {
 	t.Parallel()
 
 	city := newCity()
-	entered, downtown, warehouses, fences := 0, 0, 0, 0
+	entered, downtown, warehouses, fences, bankCount := 0, 0, 0, 0, 0
 	for _, block := range city.Blocks {
 		for j, building := range block.Buildings {
 			index := block.interiorIndex(j)
@@ -23,6 +23,11 @@ func TestEveryLargeDowntownBuildingCanBeEntered(t *testing.T) {
 				warehouses++
 				if index < 0 || city.Interiors[index].Kind != InteriorWarehouse || city.Interiors[index].Building != building {
 					t.Fatalf("warehouse %v has interior %d", building, index)
+				}
+			case block.Kind == BlockBank && j == 0:
+				bankCount++
+				if index < 0 || city.Interiors[index].Kind != InteriorBank || city.Interiors[index].Building != building {
+					t.Fatalf("bank %v has interior %d", building, index)
 				}
 			case block.Kind == BlockDowntown && j < 2:
 				downtown++
@@ -44,7 +49,7 @@ func TestEveryLargeDowntownBuildingCanBeEntered(t *testing.T) {
 	if entered != downtown || downtown < 100 {
 		t.Errorf("%d downtown buildings entered of %d", entered, downtown)
 	}
-	if len(city.Interiors) != downtown+warehouses+1 || warehouses < 50 {
+	if len(city.Interiors) != downtown+warehouses+bankCount+1 || warehouses < 50 || bankCount != len(banks) {
 		t.Errorf("%d interiors for %d downtown buildings, %d warehouses and the gun shop", len(city.Interiors), downtown, warehouses)
 	}
 	if fences != 1 {
@@ -142,7 +147,7 @@ func TestGeneratedInteriorsVary(t *testing.T) {
 	bare := 0
 	downtown := 0
 	for _, in := range city.Interiors[1:] {
-		if in.Kind == InteriorWarehouse || in.Kind == InteriorFence {
+		if in.Kind == InteriorWarehouse || in.Kind == InteriorFence || in.Kind == InteriorBank {
 			continue
 		}
 		downtown++
