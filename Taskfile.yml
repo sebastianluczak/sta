@@ -2,7 +2,7 @@ version: "3"
 
 vars:
   APP: ./cmd/sta
-  BIN: ./bin/sta-linux-amd64
+  BIN: ./bin/sta{{exeExt}}
 
 tasks:
   default:
@@ -18,7 +18,6 @@ tasks:
     desc: Build the desktop game into bin/
     cmds:
       - go build -mod=readonly -trimpath -o {{.BIN}} {{.APP}}
-      - task: build:windows
 
   build:windows:
     desc: Build the Windows x64 game into bin/

@@ -14,6 +14,7 @@ const (
 	MissionWarehouse MissionKind = iota + 1 // Rob a warehouse and sell the goods to the fence.
 	MissionTarget                           // Lay out a certain pedestrian.
 	MissionCar                              // Steal a certain car and deliver it.
+	MissionEscort                           // Drive a witness to a safe house with the mob on your tail.
 	missionKinds
 )
 
@@ -42,8 +43,11 @@ type Mission struct {
 	Left      float64 // Seconds before it fails.
 	Progress  int     // For a warehouse job: the value of the goods sold so far.
 	Goal      int     // And the value wanted.
+	Escort    bool    // The job has a passenger, whose health is shown.
+	Health    float64 // The passenger's health, from vipHealth down to zero.
 
-	dropoff image.Point // Where a stolen car goes.
+	dropoff image.Point // Where a stolen car goes, or the witness.
+	aboard  bool        // The witness is in the car.
 }
 
 // MissionEventKind says what happened to a mission.
@@ -164,6 +168,8 @@ func (s *Simulation) buildMission(kind MissionKind) (*Mission, bool) {
 		return s.buildTargetMission()
 	case MissionCar:
 		return s.buildCarMission()
+	case MissionEscort:
+		return s.buildEscortMission()
 	}
 	return nil, false
 }
@@ -258,6 +264,8 @@ func (s *Simulation) stepMission() {
 			s.stepTargetMission(m)
 		case MissionCar:
 			s.stepCarMission(m)
+		case MissionEscort:
+			s.stepEscortMission(m)
 		}
 	}
 }
@@ -319,11 +327,19 @@ func (s *Simulation) endMission(passed bool, reason string) {
 		event = MissionEvent{Kind: MissionPassed, Title: m.Title, Reward: m.Reward}
 	}
 	s.missionEvents = append(s.missionEvents, event)
+	if passed && m.Kind == MissionEscort {
+		// The witness gets out and walks off.
+		px, py := s.playerPos()
+		x, y := doorSpot(px, py, s.car.Angle, 1)
+		s.peds = append(s.peds, Pedestrian{X: x, Y: y, State: PedWalking, Look: s.missionRng.IntN(PedLooks), speed: 16 + 10*s.missionRng.Float64(),
+			from: s.nearestWalkableNode(x, y), to: s.nearestWalkableNode(x, y)})
+	}
+	s.removeMobCars()
 	for i := range s.parked {
 		s.parked[i].Mission = false
 	}
 	for i := range s.peds {
-		s.peds[i].Target = false
+		s.peds[i].Target, s.peds[i].Escort = false, false
 	}
 	s.driveMission = false
 	s.mission, s.nextRing = nil, s.ringGap()
@@ -393,6 +409,13 @@ func (s *Simulation) Markers() []Marker {
 	case MissionTarget:
 		if i := slices.IndexFunc(s.peds, func(p Pedestrian) bool { return p.Target }); i >= 0 {
 			return []Marker{{X: s.peds[i].X, Y: s.peds[i].Y, Kind: MarkerTarget}}
+		}
+	case MissionEscort:
+		if m.aboard {
+			return []Marker{{X: float64(m.dropoff.X), Y: float64(m.dropoff.Y), Kind: MarkerGoal}}
+		}
+		if ped, _, ok := s.waitingVIP(); ok {
+			return []Marker{{X: ped.X, Y: ped.Y, Kind: MarkerTarget}}
 		}
 	case MissionCar:
 		if !s.onFoot && s.driveMission {

@@ -180,7 +180,7 @@ func (s *Simulation) fire(spec weaponSpec) {
 func (s *Simulation) alarmPedestrians(x, y float64) {
 	for i := range s.peds {
 		ped := &s.peds[i]
-		if ped.State == PedWalking && math.Hypot(ped.X-x, ped.Y-y) < gunfireAlarm {
+		if ped.State == PedWalking && !ped.Escort && math.Hypot(ped.X-x, ped.Y-y) < gunfireAlarm {
 			ped.State, ped.timer = PedFleeing, pedFleeSeconds
 		}
 	}

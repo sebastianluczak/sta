@@ -4,8 +4,6 @@ package game
 import (
 	"image"
 	"image/color"
-	"math"
-	"math/rand/v2"
 	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -14,12 +12,13 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 	"github.com/sabre-internal/personal.sebastian-luczak1-ctr/sta/internal/drive"
+	"github.com/sabre-internal/personal.sebastian-luczak1-ctr/sta/internal/sfx"
 )
 
 // Game owns the Ebitengine input and drawing state.
 type Game struct {
 	sim             *drive.Simulation
-	audioContext    *audio.Context
+	sound           *soundSystem // Nil when there is nowhere to play sound.
 	ground          *ebiten.Image
 	waterShader     *ebiten.Shader // Animates the sea, river and lake behind the baked land.
 	roofShader      *ebiten.Shader // Paints every building's roof.
@@ -65,6 +64,7 @@ type Game struct {
 	shop            shopState
 	gunSprites      map[drive.Weapon]*ebiten.Image
 	copCar          *ebiten.Image
+	mobCar          *ebiten.Image
 	sirenLamps      [2]*ebiten.Image
 	repairedFlash   float64 // Seconds left of the shop saying a car has just been repaired.
 	counts          frameCounts
@@ -79,10 +79,9 @@ type Game struct {
 	timeSpeed       int     // Index into timeSpeeds.
 	isHeadlightsOn  bool
 	boothSprite     *ebiten.Image
-	ring            *audio.Player // The sound of the telephone that is ringing, if one is.
-	banner          banner        // The latest word on a mission.
-	scores          scoreboard    // The player's high scores, kept in a file between games.
-	life            lifeTracker   // How the current life is going, and how the last one ended.
+	banner          banner      // The latest word on a mission.
+	scores          scoreboard  // The player's high scores, kept in a file between games.
+	life            lifeTracker // How the current life is going, and how the last one ended.
 }
 
 var _ ebiten.Game = (*Game)(nil)
@@ -127,7 +126,7 @@ func New() (*Game, error) {
 	pixel.Fill(color.White)
 	return &Game{
 		sim:             sim,
-		audioContext:    audio.NewContext(44100),
+		sound:           newSoundSystem(audio.NewContext(sfx.SampleRate), sim.City()),
 		ground:          ground,
 		waterShader:     water,
 		roofShader:      roofShader,
@@ -141,6 +140,7 @@ func New() (*Game, error) {
 		umbrellaSprites: umbrellas,
 		gunSprites:      newGunSprites(),
 		copCar:          ebiten.NewImageFromImage(renderPoliceCar()),
+		mobCar:          ebiten.NewImageFromImage(renderMobCar()),
 		sirenLamps:      newSirenLamps(),
 		trees:           parkTrees(sim.City()),
 		spillShader:     spill,
@@ -174,186 +174,6 @@ func New() (*Game, error) {
 	}, nil
 }
 
-// stream is an infinite stream of 440 Hz sine wave.
-type lightTickSound struct {
-	pos int64
-}
-
-// Read fills the data with small "tick" sound
-func (s *lightTickSound) Read(buf []byte) (int, error) {
-	const tickLength = 44100 / 440 // number of samples for one tick
-	const bytesPerSample = 8
-	n := len(buf) / bytesPerSample * bytesPerSample
-	for i := 0; i < n/bytesPerSample; i++ {
-		var v float32
-		if s.pos/bytesPerSample < int64(tickLength) {
-			v = 0.5 * float32(math.Sin(2*math.Pi*float64(s.pos/bytesPerSample)/float64(tickLength)))
-		}
-		bits := math.Float32bits(v)
-		buf[8*i] = byte(bits)
-		buf[8*i+1] = byte(bits >> 8)
-		buf[8*i+2] = byte(bits >> 16)
-		buf[8*i+3] = byte(bits >> 24)
-		buf[8*i+4] = byte(bits)
-		buf[8*i+5] = byte(bits >> 8)
-		buf[8*i+6] = byte(bits >> 16)
-		buf[8*i+7] = byte(bits >> 24)
-		s.pos++
-	}
-	return n, nil
-}
-
-type engineStartSound struct {
-	pos int64
-}
-
-func (s *engineStartSound) Read(buf []byte) (int, error) {
-	const (
-		sampleRate     = 44100
-		bytesPerSample = 8
-		duration       = 2.5
-	)
-
-	n := len(buf) / bytesPerSample * bytesPerSample
-
-	for i := 0; i < n/bytesPerSample; i++ {
-		t := float64(s.pos) / sampleRate
-		var v float64
-
-		if t < duration {
-			// Starter motor: low, repetitive cranking
-			if t < 0.8 {
-				crank := 35.0 + 8.0*math.Sin(2*math.Pi*3*t)
-				phase := 2 * math.Pi * crank * t
-				v = 0.25 * math.Sin(phase)
-
-				// Add mechanical starter harmonics
-				v += 0.12 * math.Sin(phase*2)
-			} else {
-				// Engine catches and RPM rises
-				progress := (t - 0.8) / 1.7
-				freq := 45.0 + 100.0*progress
-
-				phase := 2 * math.Pi * freq * t
-
-				// Richer engine sound
-				v = 0.35 * math.Sin(phase)
-				v += 0.18 * math.Sin(phase*2)
-				v += 0.08 * math.Sin(phase*3)
-
-				// Fade in as the engine catches
-				v *= math.Min(1, progress*5)
-			}
-
-			// Fade out at the end
-			if t > 2.2 {
-				v *= (duration - t) / 0.3
-			}
-		}
-
-		sample := float32(v)
-		bits := math.Float32bits(sample)
-
-		for ch := 0; ch < 2; ch++ {
-			offset := 8*i + ch*4
-			buf[offset] = byte(bits)
-			buf[offset+1] = byte(bits >> 8)
-			buf[offset+2] = byte(bits >> 16)
-			buf[offset+3] = byte(bits >> 24)
-		}
-
-		s.pos++
-	}
-
-	return n, nil
-}
-
-func (g *Game) playSound(soundName string) {
-	if g.audioContext == nil {
-		return
-	}
-	switch soundName {
-	case "headlights_toggle":
-		player, err := g.audioContext.NewPlayerF32(&lightTickSound{})
-		if err != nil {
-			return
-		}
-		player.Play()
-	case "engine_start":
-		player, err := g.audioContext.NewPlayerF32(&engineStartSound{})
-		if err != nil {
-			return
-		}
-		player.Play()
-	case "car_crash":
-		player, err := g.audioContext.NewPlayerF32(&carCrashSound{})
-		if err != nil {
-			return
-		}
-		player.Play()
-	}
-}
-
-type carCrashSound struct {
-	pos int64
-}
-
-func (s *carCrashSound) Read(buf []byte) (int, error) {
-	const (
-		sampleRate     = 44100
-		bytesPerSample = 8
-		duration       = 1.2
-	)
-
-	n := len(buf) / bytesPerSample * bytesPerSample
-
-	for i := 0; i < n/bytesPerSample; i++ {
-		t := float64(s.pos) / sampleRate
-		var v float64
-
-		if t < duration {
-			// Fast impact decay
-			impact := math.Exp(-t * 18)
-
-			// Low-frequency collision thump
-			thump := math.Sin(2 * math.Pi * 65 * t)
-			v += 0.8 * thump * impact
-
-			// Metallic crunch (noise)
-			noise := (rand.Float64()*2 - 1)
-			crunch := math.Exp(-t * 5)
-			v += 0.35 * noise * crunch
-
-			// Glass-like high-frequency shattering
-			glass := math.Sin(2 * math.Pi * 2400 * t)
-			glassEnv := math.Exp(-t * 12)
-			v += 0.12 * glass * glassEnv
-
-			// Secondary debris impacts
-			debris := math.Sin(2 * math.Pi * 180 * t)
-			debrisEnv := math.Exp(-t * 7)
-			v += 0.15 * debris * debrisEnv
-
-			// Prevent clipping
-			v = math.Tanh(v)
-		}
-
-		bits := math.Float32bits(float32(v))
-
-		for ch := 0; ch < 2; ch++ {
-			offset := 8*i + ch*4
-			buf[offset] = byte(bits)
-			buf[offset+1] = byte(bits >> 8)
-			buf[offset+2] = byte(bits >> 16)
-			buf[offset+3] = byte(bits >> 24)
-		}
-
-		s.pos++
-	}
-
-	return n, nil
-}
-
 // Update reads the controls and advances the simulation by one tick.
 func (g *Game) Update() error {
 	started := time.Now()
@@ -362,7 +182,9 @@ func (g *Game) Update() error {
 		g.perf.enabled = !g.perf.enabled
 	}
 	g.updateResolution()
-	g.updateRing()
+	if inpututil.IsKeyJustPressed(ebiten.KeyM) {
+		g.sound.toggleMute()
+	}
 	if g.mode == screenMenu {
 		return g.updateMenu()
 	}
@@ -376,15 +198,13 @@ func (g *Game) Update() error {
 	g.updateClock()
 	g.updateHelp(inpututil.IsKeyJustPressed(ebiten.KeyH))
 	if inpututil.IsKeyJustPressed(ebiten.KeyL) {
-		// Headlights toggle. Can we play a sound when the player switches them on or off? Like tick?
-		if g.audioContext != nil {
-			// Play a short click sound for the headlights toggle.
-			g.playSound("headlights_toggle")
-		}
+		g.sound.beep(sfx.Switch)
 		g.isHeadlightsOn = !g.isHeadlightsOn
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyR) {
 		g.sim.Reset()
+		g.sound.reset()
+		g.sound.getIn()
 		g.zoom = 1
 		g.playerDoor, g.wasOnFoot = 0, false
 		g.wallet = walletDisplay{shown: float64(g.sim.Coins())}
@@ -401,6 +221,9 @@ func (g *Game) Update() error {
 		return nil
 	}
 	g.sim.SetDaytime(g.hour >= sunrise && g.hour < sunset)
+	if g.dryFire(inpututil.IsKeyJustPressed(ebiten.KeySpace)) {
+		g.sound.beep(sfx.DryClick)
+	}
 	fire, nextWeapon, selected := combatKeys(ebiten.IsKeyPressed, inpututil.IsKeyJustPressed)
 	simStarted := time.Now()
 	g.sim.Step(drive.Input{Throttle: axis(up, down), Steer: axis(right, left), Use: use, Fire: fire, NextWeapon: nextWeapon, Select: selected})
@@ -415,14 +238,12 @@ func (g *Game) Update() error {
 	g.wasOnFoot = g.sim.OnFoot()
 	g.updateInterior()
 	g.updateHeals()
+	recorded := g.life.recorded
 	g.checkDeath()
+	g.soundDeath(!recorded && g.life.recorded)
 	g.handleMissionEvents()
 	for _, hit := range g.sim.Impacts() {
 		g.sparks.burst(hit)
-		// play the collision sound
-		if g.audioContext != nil {
-			g.playSound("car_crash")
-		}
 	}
 	for _, payout := range g.sim.Payouts() {
 		g.wallet.payout(payout)
@@ -440,8 +261,7 @@ func (g *Game) Update() error {
 	g.handleCombatEvents()
 	g.emitEffects()
 	g.emitWaterEffects()
-	// todo:
-	// g.handleSounds() // todo: implement sound handling for engine start, collisions, etc.
+	g.updateSound()
 	g.sparks.step()
 	if busted, seconds := g.sim.Busted(); busted && seconds >= drive.BustedSeconds {
 		g.startGame(true)

@@ -109,10 +109,11 @@ func (s *Simulation) refreshPursuit() {
 	s.copDist = dist
 }
 
-// pickNextFor chooses where a car turns at the end of a street: a police car in pursuit takes the street that leads
-// closest to the player, anyone else picks at random.
+// pickNextFor chooses where a car turns at the end of a street: a police car in pursuit, or a mob car, takes the street
+// that leads closest to the player, anyone else picks at random.
 func (s *Simulation) pickNextFor(car *trafficCar, at, from int) int {
-	if !car.Cop || s.copDist == nil || s.stars() == 0 {
+	chasing := car.Mob || car.Cop && s.stars() > 0
+	if !chasing || s.copDist == nil {
 		return s.pickNext(at, from)
 	}
 	best, bestDistance := -1, math.MaxInt

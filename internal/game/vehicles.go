@@ -55,8 +55,11 @@ func (g *Game) drawVehicles(screen *ebiten.Image, view ebiten.GeoM, visible imag
 			sr, sg, sb := sinkTint(v.Sink)
 			opts.ColorScale.Scale(scorch*sr, scorch*sg, scorch*sb, 1)
 			sprite := g.vehicleSprites[v.Model][v.Color]
-			if v.Cop {
+			switch {
+			case v.Cop:
 				sprite = g.copCar
+			case v.Mob:
+				sprite = g.mobCar
 			}
 			screen.DrawImage(sprite, &opts)
 			if v.DoorOpen {
@@ -75,6 +78,9 @@ func (g *Game) drawVehicleLights(view ebiten.GeoM, visible image.Rectangle, sky 
 	for _, v := range g.sim.Traffic() {
 		if !isVehicleVisible(v, reach) || v.Health() <= 0 {
 			continue
+		}
+		if v.Mob && sky.lamps > 0.05 {
+			g.addLight(g.lights.siren[0], v.X, v.Y, view, 0.5*sky.lamps) // A cold red glow under the black paint.
 		}
 		if sky.lamps > 0.05 {
 			opts := vehicleTransform(v, view, carWidth/2, -float64(g.beams.Bounds().Dy())/2)

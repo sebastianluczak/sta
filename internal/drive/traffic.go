@@ -49,6 +49,7 @@ type Vehicle struct {
 	Cop         bool    // A police car.
 	Sink        float64 // How far under the sea it has gone, from 0 to 1.
 	Mission     bool    // The car a job is about.
+	Mob         bool    // One of the mob's cars, which chase the player and shoot.
 }
 
 type vec struct{ x, y float64 }
@@ -393,7 +394,7 @@ func (s *Simulation) stepCar(i int) {
 	} else {
 		car.stuck = 0
 	}
-	if px, py := s.playerPos(); car.stuck > jamSeconds && car.Damage < MaxHealth && !car.Cop && math.Hypot(car.X-px, car.Y-py) > jamUnseen {
+	if px, py := s.playerPos(); car.stuck > jamSeconds && car.Damage < MaxHealth && !car.Cop && !car.Mob && math.Hypot(car.X-px, car.Y-py) > jamUnseen {
 		s.respawn(i)
 		return
 	}

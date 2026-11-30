@@ -266,6 +266,13 @@ func renderPoliceCar() *image.NRGBA {
 	return img
 }
 
+// renderMobCar paints one of the mob's cars: a black sedan with a crimson stripe down the middle.
+func renderMobCar() *image.NRGBA {
+	jet := color.RGBA{R: 24, G: 26, B: 34, A: 255}
+	crimson := color.RGBA{R: 176, G: 24, B: 38, A: 255}
+	return renderCar(modelSedan, jet, crimson, true, false)
+}
+
 const (
 	// The roof lights, in pixels from the top-left of a car sprite: the red one on the driver's side.
 	sirenRedX, sirenRedY   = 7, 2

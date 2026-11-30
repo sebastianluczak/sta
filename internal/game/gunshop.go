@@ -8,6 +8,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/sabre-internal/personal.sebastian-luczak1-ctr/sta/internal/drive"
+	"github.com/sabre-internal/personal.sebastian-luczak1-ctr/sta/internal/sfx"
 )
 
 const shopMessageSeconds = 2.5
@@ -29,6 +30,8 @@ func (g *Game) openShop() {
 	kind, _ := g.sim.ShopNearby()
 	g.mode = screenShop
 	g.shop = shopState{kind: kind}
+	g.sound.pause()
+	g.sound.beep(sfx.UISelect)
 }
 
 // updateShop moves the highlight, sells what is asked for and lets the player leave. The world stands still.
@@ -41,19 +44,27 @@ func (g *Game) updateShop() error {
 	if inpututil.IsKeyJustPressed(ebiten.KeyArrowDown) || inpututil.IsKeyJustPressed(ebiten.KeyS) {
 		delta++
 	}
-	g.shop.selection = stepSelection(g.shop.selection, delta, len(stock))
+	if moved := stepSelection(g.shop.selection, delta, len(stock)); moved != g.shop.selection {
+		g.sound.beep(sfx.UIMove)
+		g.shop.selection = moved
+	}
 	g.shop.messageLeft = max(0, g.shop.messageLeft-1.0/drive.TicksPerSecond)
 
 	switch {
 	case inpututil.IsKeyJustPressed(ebiten.KeyEscape):
 		g.mode = screenPlaying
+		g.sound.beep(sfx.UIBack)
 	case inpututil.IsKeyJustPressed(ebiten.KeyEnter), inpututil.IsKeyJustPressed(ebiten.KeyNumpadEnter),
 		inpututil.IsKeyJustPressed(ebiten.KeySpace):
+		// The world is paused, so the simulation does not clear its lists of what happened: only the new ones count.
+		before, healedBefore := len(g.sim.Purchases()), len(g.sim.Heals())
 		message, ok := buyMessage(g.sim.Buy(g.shop.selection))
 		g.shop = shopState{kind: g.shop.kind, selection: g.shop.selection, message: message, messageLeft: shopMessageSeconds, bad: !ok}
-		for _, purchase := range g.sim.Purchases() {
+		bought := g.sim.Purchases()[before:]
+		for _, purchase := range bought {
 			g.wallet.spend(purchase)
 		}
+		g.soundSale(ok, bought, g.sim.Heals()[healedBefore:])
 	}
 	g.wallet.step(g.sim.Coins())
 	return nil

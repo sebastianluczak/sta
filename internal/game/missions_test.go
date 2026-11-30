@@ -1,136 +1,12 @@
 package game
 
 import (
-	"errors"
 	"image"
-	"io"
 	"math"
 	"testing"
 
 	"github.com/sabre-internal/personal.sebastian-luczak1-ctr/sta/internal/drive"
 )
-
-func TestRingSampleRingsTwiceThenPauses(t *testing.T) {
-	t.Parallel()
-
-	peak := func(from, to float64) float64 {
-		best := 0.0
-		for t := from; t < to; t += 1.0 / 44100 {
-			best = math.Max(best, math.Abs(ringSample(t)))
-		}
-		return best
-	}
-	if p := peak(0.02, 0.38); p < 0.15 {
-		t.Errorf("the first burst peaks at %v, want an audible bell", p)
-	}
-	if p := peak(0.62, 0.98); p < 0.15 {
-		t.Errorf("the second burst peaks at %v, want an audible bell", p)
-	}
-	for _, quiet := range [][2]float64{{0.41, 0.59}, {1.01, ringPeriod - 0.01}} {
-		if p := peak(quiet[0], quiet[1]); p != 0 {
-			t.Errorf("between %v and %v the phone makes a sound of %v, want silence", quiet[0], quiet[1], p)
-		}
-	}
-	if p := peak(0, ringPeriod); p > 0.5 {
-		t.Errorf("the ring peaks at %v, loud enough to clip", p)
-	}
-	for _, at := range []float64{0.1, 0.7, 2.2} {
-		if a, b := ringSample(at), ringSample(at+ringPeriod); math.Abs(a-b) > 1e-9 {
-			t.Errorf("the ring differs from one cycle to the next at %v: %v, %v", at, a, b)
-		}
-	}
-	if math.Abs(ringSample(0)) > 1e-9 || math.Abs(ringSample(0.4-1e-6)) > 0.01 {
-		t.Error("a burst starts or ends with a click")
-	}
-}
-
-func TestPhoneRingStreamsStereoAudio(t *testing.T) {
-	t.Parallel()
-
-	r := &phoneRing{}
-	buf := make([]byte, 8*4410) // A tenth of a second.
-	n, err := r.Read(buf)
-	if n != len(buf) || err != nil {
-		t.Fatalf("Read = %d, %v; want the whole buffer and no error: the ring never ends", n, err)
-	}
-	loud := false
-	for i := 0; i < len(buf); i += 8 {
-		if string(buf[i:i+4]) != string(buf[i+4:i+8]) {
-			t.Fatal("the two channels differ")
-		}
-		loud = loud || buf[i+3] != 0 && buf[i+3] != 0x80
-	}
-	if !loud {
-		t.Error("the first tenth of a second is silent")
-	}
-	if r.pos != 4410 {
-		t.Errorf("stream is at %d samples, want 4410", r.pos)
-	}
-	if n, _ := r.Read(make([]byte, 7)); n != 0 {
-		t.Errorf("a buffer too short for one sample read %d bytes", n)
-	}
-}
-
-func TestJinglesPlayOnceAndEnd(t *testing.T) {
-	t.Parallel()
-
-	for name, notes := range map[string][]note{"pass": passJingle, "fail": failJingle} {
-		length := jingleLength(notes)
-		if length < 0.3 || length > 1.5 {
-			t.Errorf("%s jingle lasts %v seconds", name, length)
-		}
-		j := &jingle{notes: notes}
-		total, buf := 0, make([]byte, 8*1000)
-		for {
-			n, err := j.Read(buf)
-			total += n
-			if errors.Is(err, io.EOF) {
-				break
-			}
-			if err != nil || total > 8*44100*3 {
-				t.Fatalf("%s: read error %v after %d bytes", name, err, total)
-			}
-		}
-		if want := int(length * 44100 * 8); math.Abs(float64(total-want)) > 8*2 {
-			t.Errorf("%s jingle is %d bytes, want about %d", name, total, want)
-		}
-		peak := 0.0
-		for t := 0.0; t < length; t += 1.0 / 44100 {
-			peak = math.Max(peak, math.Abs(jingleSample(notes, t)))
-		}
-		if peak < 0.1 || peak > 0.5 {
-			t.Errorf("%s jingle peaks at %v", name, peak)
-		}
-		if jingleSample(notes, length+1) != 0 {
-			t.Errorf("%s jingle makes a sound after it has ended", name)
-		}
-	}
-	if passJingle[len(passJingle)-1].freq <= passJingle[0].freq || failJingle[len(failJingle)-1].freq >= failJingle[0].freq {
-		t.Error("the pass jingle should rise and the fail jingle fall")
-	}
-}
-
-func TestRingVolumeFallsWithDistance(t *testing.T) {
-	t.Parallel()
-
-	if v := ringVolume(0); v <= 0.5 || v > 1 {
-		t.Errorf("volume beside the phone is %v", v)
-	}
-	if ringVolume(ringAudible) != 0 || ringVolume(ringAudible*3) != 0 {
-		t.Error("a phone further off than it can be heard has volume")
-	}
-	previous := ringVolume(0)
-	for d := 10.0; d <= ringAudible; d += 10 {
-		v := ringVolume(d)
-		if v > previous {
-			t.Fatalf("volume rises with distance at %v", d)
-		}
-		previous = v
-	}
-	if ringVolume(300) >= ringVolume(100) {
-		t.Error("a phone three hundred pixels off should be quieter than one a hundred off")
-	}
-}
 
 func TestEdgeArrowPointsAtWhatIsOffTheScreen(t *testing.T) {
 	t.Parallel()
@@ -260,18 +136,6 @@ func TestBannerClockRunsDown(t *testing.T) {
 	}
 }
 
-func TestStoppingARingThatNeverStartedIsHarmless(t *testing.T) {
-	t.Parallel()
-
-	g := newMenuTestGame()
-	g.mode = screenPlaying
-	g.updateRing()
-	g.stopRing()
-	if g.ring != nil {
-		t.Error("a ring player appeared with nothing ringing")
-	}
-}
-
 func TestMarkerColoursAreDistinct(t *testing.T) {
 	t.Parallel()
 
@@ -322,5 +186,35 @@ func TestAnswerAndMissionLabels(t *testing.T) {
 	}
 	if payoutLabel(drive.PayoutMission) != "MISSION" {
 		t.Errorf("mission payout label %q", payoutLabel(drive.PayoutMission))
+	}
+}
+
+func TestMobCarsLookLikeMobCars(t *testing.T) {
+	t.Parallel()
+
+	mob := renderMobCar()
+	if mob.Bounds().Dx() != carWidth || mob.Bounds().Dy() != carHeight {
+		t.Fatalf("mob car is %v, want %d by %d", mob.Bounds().Size(), carWidth, carHeight)
+	}
+	if n := differences(mob, renderPoliceCar()); n < 20 {
+		t.Errorf("a mob car differs from a police car in only %d pixels", n)
+	}
+	for colour, paint := range vehicleBodies {
+		if n := differences(mob, renderCar(modelSedan, paint, stripeFor(paint), false, false)); n < 20 {
+			t.Errorf("a mob car differs from a sedan of colour %d in only %d pixels", colour, n)
+		}
+	}
+	// The paint is dark: the car must read as black at a glance.
+	var sum, count float64
+	for y := range carHeight {
+		for x := range carWidth {
+			if p := mob.NRGBAAt(x, y); p.A == 255 && p != glassColour && p != rubber {
+				sum += 0.3*float64(p.R) + 0.6*float64(p.G) + 0.1*float64(p.B)
+				count++
+			}
+		}
+	}
+	if count == 0 || sum/count > 110 {
+		t.Errorf("average brightness of the mob car's body is %.0f, want it dark", sum/count)
 	}
 }

@@ -44,6 +44,8 @@ type Pedestrian struct {
 	Sunbathing bool
 	// Target is the person a job wants knocked down.
 	Target bool
+	// Escort is a witness waiting by the street for a lift, safe from traffic and gunfire until they are picked up.
+	Escort bool
 
 	speed    float64
 	from, to int     // Sidewalk graph nodes the pedestrian is walking between.
@@ -169,6 +171,9 @@ func (s *Simulation) stepPedestrians() {
 	carSpeed := math.Abs(s.car.Speed)
 	for i := range s.peds {
 		ped := &s.peds[i]
+		if ped.Escort {
+			continue // Waiting for a lift: nothing touches them.
+		}
 		if ped.State == PedDown {
 			ped.timer -= stepSeconds
 			if ped.timer <= 0 {

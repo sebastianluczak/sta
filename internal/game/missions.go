@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"image"
 	"image/color"
-	"io"
 	"math"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -15,10 +14,6 @@ import (
 const (
 	boothPixels      = 7 // The size of a telephone booth's footprint: it must match the city's.
 	boothShadowScale = 0.35
-	// ringPeriod is how long one cycle of the ring takes: two short bursts and then a pause.
-	ringPeriod = 3.0
-	// ringAudible is how far away a ringing phone can be heard.
-	ringAudible = 600.0
 )
 
 var (
@@ -104,144 +99,6 @@ func (g *Game) addBoothGlow(view ebiten.GeoM, visible image.Rectangle, sky skySt
 	}
 }
 
-// ringSample is the sound of a ringing telephone at a moment in its cycle: two bursts of a bell, then silence.
-func ringSample(t float64) float64 {
-	t = math.Mod(t, ringPeriod)
-	var gate float64
-	switch {
-	case t < 0.4:
-		gate = 1
-	case t >= 0.6 && t < 1.0:
-		gate = 1
-	default:
-		return 0
-	}
-	// Soften the start and end of each burst so it does not click.
-	burst := math.Mod(t, 0.6)
-	gate *= math.Min(1, math.Min(burst, 0.4-burst)/0.01)
-	warble := 0.5 + 0.5*math.Copysign(1, math.Sin(2*math.Pi*25*t))
-	bell := math.Sin(2*math.Pi*1000*t) + 0.35*math.Sin(2*math.Pi*2000*t)
-	return 0.26 * gate * warble * bell
-}
-
-// ringVolume is how loudly a ringing phone is heard from a distance away: full beside it, and not at all from far off.
-func ringVolume(distance float64) float64 {
-	closeness := math.Max(0, 1-distance/ringAudible)
-	return 0.9 * closeness * closeness
-}
-
-// phoneRing is the endless sound of a telephone ringing.
-type phoneRing struct{ pos int64 }
-
-func (r *phoneRing) Read(buf []byte) (int, error) {
-	const rate, bytesPerSample = 44100, 8
-	n := len(buf) / bytesPerSample * bytesPerSample
-	for i := range n / bytesPerSample {
-		putStereo(buf, i, float32(ringSample(float64(r.pos)/rate)))
-		r.pos++
-	}
-	return n, nil
-}
-
-// putStereo writes one sample, the same in both channels, as 32-bit floats.
-func putStereo(buf []byte, i int, v float32) {
-	bits := math.Float32bits(v)
-	for ch := range 2 {
-		offset := 8*i + ch*4
-		buf[offset], buf[offset+1], buf[offset+2], buf[offset+3] = byte(bits), byte(bits>>8), byte(bits>>16), byte(bits>>24)
-	}
-}
-
-// note is one tone of a jingle.
-type note struct{ freq, seconds float64 }
-
-var (
-	passJingle = []note{{523, 0.11}, {659, 0.11}, {784, 0.11}, {1047, 0.34}}
-	failJingle = []note{{330, 0.18}, {262, 0.18}, {196, 0.38}}
-)
-
-// jingleLength is how long a run of notes lasts.
-func jingleLength(notes []note) float64 {
-	total := 0.0
-	for _, n := range notes {
-		total += n.seconds
-	}
-	return total
-}
-
-// jingleSample is the sound of a run of notes at a time after it started: a plucked tone for each, fading away.
-func jingleSample(notes []note, t float64) float64 {
-	for _, n := range notes {
-		if t < n.seconds {
-			return 0.3 * math.Min(1, t/0.01) * math.Exp(-3*t) * math.Sin(2*math.Pi*n.freq*t)
-		}
-		t -= n.seconds
-	}
-	return 0
-}
-
-// jingle plays a run of notes once, and ends.
-type jingle struct {
-	notes []note
-	pos   int64
-}
-
-func (j *jingle) Read(buf []byte) (int, error) {
-	const rate, bytesPerSample = 44100, 8
-	total := jingleLength(j.notes)
-	n := len(buf) / bytesPerSample * bytesPerSample
-	for i := range n / bytesPerSample {
-		t := float64(j.pos) / rate
-		if t >= total {
-			return i * bytesPerSample, io.EOF
-		}
-		putStereo(buf, i, float32(jingleSample(j.notes, t)))
-		j.pos++
-	}
-	return n, nil
-}
-
-// updateRing keeps a ringing phone's sound going while one rings, as loud as the player is close to it, and stops it
-// when it is answered, goes unanswered, or the game is paused.
-func (g *Game) updateRing() {
-	booth, ringing := g.sim.Ringing()
-	if !ringing || g.audioContext == nil || g.mode != screenPlaying {
-		g.stopRing()
-		return
-	}
-	if g.ring == nil {
-		player, err := g.audioContext.NewPlayerF32(&phoneRing{})
-		if err != nil {
-			return
-		}
-		player.Play()
-		g.ring = player
-	}
-	bx, by := g.sim.City().Booths[booth].Centre()
-	view := g.sim.Viewpoint()
-	g.ring.SetVolume(ringVolume(math.Hypot(bx-view.X, by-view.Y)))
-}
-
-func (g *Game) stopRing() {
-	if g.ring == nil {
-		return
-	}
-	g.ring.PauseAndStopReading()
-	g.ring = nil
-}
-
-// playJingle plays a short tune, if there is anywhere to play it.
-func (g *Game) playJingle(notes []note) {
-	if g.audioContext == nil {
-		return
-	}
-	player, err := g.audioContext.NewPlayerF32(&jingle{notes: notes})
-	if err != nil {
-		return
-	}
-	player.Play()
-}
-
 // banner is the big announcement that a mission has begun, been passed or failed.
 type banner struct {
 	title, detail string
@@ -264,12 +121,6 @@ func bannerFor(event drive.MissionEvent) banner {
 func (g *Game) handleMissionEvents() {
 	for _, event := range g.sim.MissionEvents() {
 		g.banner = bannerFor(event)
-		switch event.Kind {
-		case drive.MissionPassed:
-			g.playJingle(passJingle)
-		case drive.MissionFailed:
-			g.playJingle(failJingle)
-		}
 	}
 	g.banner.left = max(0, g.banner.left-1.0/drive.TicksPerSecond)
 }
@@ -321,7 +172,12 @@ func (h *hud) missionCard() {
 	reward := fmt.Sprintf("REWARD %s", formatCoins(m.Reward))
 	titleRow := h.width(m.Title, h.clock) + h.gap*2 + h.width(timer, h.clock)
 	inner := max(titleRow, h.width(m.Objective, h.label), h.width(reward, h.label))
-	width, height := inner+2*h.pad, 2*h.pad+h.clock+2*(h.gap*0.5+h.label)
+	rows := 2.0
+	if m.Escort {
+		rows = 3
+		inner = max(inner, h.width("VIP", h.label)+h.gap*0.6+h.label*8)
+	}
+	width, height := inner+2*h.pad, 2*h.pad+h.clock+rows*(h.gap*0.5+h.label)
 	x := math.Round((h.w - width) / 2)
 	h.panel(rect(x, h.margin, width, height), markerGoal, 1)
 
@@ -334,6 +190,25 @@ func (h *hud) missionCard() {
 	h.text(timer, h.clock, left+inner-h.width(timer, h.clock), top, timerInk)
 	h.text(m.Objective, h.label, left, top+h.clock+h.gap*0.5, hudDim)
 	h.text(reward, h.label, left, top+h.clock+h.gap*0.5+h.label+h.gap*0.5, coinGold)
+	if m.Escort {
+		h.vipBar(m.Health, left, top+h.clock+h.gap*0.5+2*(h.label+h.gap*0.5), inner)
+	}
+}
+
+// vipBar draws the passenger's health as the same ten segments a car's engine has.
+func (h *hud) vipBar(health, left, y, inner float64) {
+	h.text("VIP", h.label, left, y, hudDim)
+	barX := left + h.width("VIP", h.label) + h.gap*0.6
+	segGap := float64(h.u)
+	seg := (left + inner - barX - segGap*9) / 10
+	lit := engineSegments(health)
+	for i := range 10 {
+		ink := fade(hudBright, 0.1)
+		if i < lit {
+			ink = fade(engineColour(health), 1)
+		}
+		fill(h.dst, rect(barX+float64(i)*(seg+segGap), y+h.label*0.1, seg, h.label*0.8), ink)
+	}
 }
 
 // minimapBlip places a marker within the part of the map the card shows, as fractions of its width and height. A marker

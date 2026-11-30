@@ -12,6 +12,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/sabre-internal/personal.sebastian-luczak1-ctr/sta/internal/drive"
+	"github.com/sabre-internal/personal.sebastian-luczak1-ctr/sta/internal/sfx"
 	"github.com/sabre-internal/personal.sebastian-luczak1-ctr/sta/internal/store"
 )
 
@@ -72,6 +73,8 @@ func stepSelection(current, delta, count int) int {
 func (g *Game) openMenu() {
 	g.mode = screenMenu
 	g.menuSelection = 0
+	g.sound.pause()
+	g.sound.beep(sfx.UIBack)
 }
 
 // startNewGame starts over from nothing: a fresh city, the clock and car reset, and an empty wallet.
@@ -99,6 +102,8 @@ func (g *Game) startGame(keepWallet bool) {
 	g.helpTimer = helpSeconds
 	g.life = lifeTracker{}
 	g.sim.StartLife()
+	g.sound.reset()
+	g.sound.getIn()
 }
 
 func (g *Game) choose(entry menuEntry) error {
@@ -124,13 +129,18 @@ func (g *Game) updateMenu() error {
 	if inpututil.IsKeyJustPressed(ebiten.KeyArrowDown) || inpututil.IsKeyJustPressed(ebiten.KeyS) {
 		delta++
 	}
-	g.menuSelection = stepSelection(g.menuSelection, delta, len(entries))
+	if moved := stepSelection(g.menuSelection, delta, len(entries)); moved != g.menuSelection {
+		g.sound.beep(sfx.UIMove)
+		g.menuSelection = moved
+	}
 
 	switch {
 	case g.hasGame && inpututil.IsKeyJustPressed(ebiten.KeyEscape):
 		g.mode = screenPlaying
+		g.sound.beep(sfx.UIBack)
 	case inpututil.IsKeyJustPressed(ebiten.KeyEnter), inpututil.IsKeyJustPressed(ebiten.KeyNumpadEnter),
 		inpututil.IsKeyJustPressed(ebiten.KeySpace):
+		g.sound.beep(sfx.UISelect)
 		return g.choose(entries[g.menuSelection])
 	}
 

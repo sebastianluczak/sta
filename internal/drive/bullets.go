@@ -117,7 +117,7 @@ func (s *Simulation) bulletStrikes(b *Bullet) bool {
 	}
 	for i := range s.peds {
 		ped := &s.peds[i]
-		if ped.State == PedDown || math.Hypot(ped.X-b.X, ped.Y-b.Y) > bulletRadius {
+		if ped.State == PedDown || ped.Escort || math.Hypot(ped.X-b.X, ped.Y-b.Y) > bulletRadius {
 			continue
 		}
 		ped.State, ped.timer = PedDown, pedDownShot
@@ -143,7 +143,7 @@ func (s *Simulation) bulletHitsCar(b *Bullet, car *Vehicle) bool {
 	if math.Abs(car.X-b.X) > vehicleLength || math.Abs(car.Y-b.Y) > vehicleLength || distanceToCar(b.X, b.Y, *car) > 0 {
 		return false
 	}
-	if b.Cop && car.Cop {
+	if b.Cop && (car.Cop || car.Mob) {
 		return false
 	}
 	s.bulletHits = append(s.bulletHits, BulletHit{X: b.X, Y: b.Y, Surface: SurfaceCar})
@@ -173,5 +173,6 @@ func (s *Simulation) copRoundHitsPlayer(b *Bullet) bool {
 	}
 	s.bulletHits = append(s.bulletHits, BulletHit{X: b.X, Y: b.Y, Surface: SurfaceCar})
 	s.damagePlayerCar(b.damage * carDamageShare)
+	s.hurtVIP(b.damage * vipBulletShare)
 	return true
 }

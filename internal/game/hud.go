@@ -243,8 +243,11 @@ func (h *hud) minimapCard() float64 {
 		if mx < float64(crop.Min.X) || mx >= float64(crop.Max.X) || my < float64(crop.Min.Y) || my >= float64(crop.Max.Y) {
 			continue
 		}
-		fill(h.dst, rect(left+(mx-float64(crop.Min.X))*scaleX-dot/2, top+(my-float64(crop.Min.Y))*scaleY-dot/2, dot, dot),
-			fade(hudBright, 0.8))
+		ink := fade(hudBright, 0.8)
+		if v.Mob {
+			ink = fade(markerTarget, 1)
+		}
+		fill(h.dst, rect(left+(mx-float64(crop.Min.X))*scaleX-dot/2, top+(my-float64(crop.Min.Y))*scaleY-dot/2, dot, dot), ink)
 	}
 
 	h.drawMinimapMarkers(crop, left, top, mapW, height)
@@ -393,6 +396,7 @@ var helpLines = [...][2]string{
 	{"SPACE", "FIRE"},
 	{"TAB / 1-3", "WEAPON"},
 	{"L", "LIGHTS"},
+	{"M", "MUTE SOUND"},
 	{"- / +", "RESOLUTION"},
 	{"T", "TIME SPEED"},
 	{"N", "SKIP 3 HOURS"},

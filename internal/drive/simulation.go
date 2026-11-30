@@ -304,9 +304,12 @@ func (s *Simulation) driveCar(input Input) {
 	if wall || hit != nil {
 		if amount := crashDamage(math.Abs(next.Speed)); amount > 0 {
 			s.damagePlayerCar(amount)
+			s.hurtVIP(amount * vipCrashShare)
 			if hit != nil {
 				damage(hit, amount*victimShare)
-				s.commit(CrimeCrash)
+				if !hit.Mob { // Nobody calls the police about a crash with the mob.
+					s.commit(CrimeCrash)
+				}
 			}
 		}
 		if math.Abs(next.Speed) >= impactMinSpeed {
@@ -317,7 +320,7 @@ func (s *Simulation) driveCar(input Input) {
 				Speed: math.Abs(next.Speed),
 			}
 			s.impacts = append(s.impacts, impact)
-			if hit != nil {
+			if hit != nil && !hit.Mob {
 				s.award(PayoutCrash, crashPayout(impact.Speed), impact.X, impact.Y)
 			}
 		}
