@@ -7,14 +7,28 @@ import "math"
 type StoryTag int
 
 const (
-	StoryNone         StoryTag = iota
-	StoryCafeContact           // The one who starts the story, behind the cafe counter.
-	StoryBeachContact          // The man on the beach who sets up the bank job.
+	StoryNone           StoryTag = iota
+	StoryCafeContact             // The one who starts the story, behind the cafe counter.
+	StoryBeachContact            // The man on the beach who sets up the bank job.
+	StoryLeaderKestrels          // The Kestrels' leader, in the north-west.
+	StoryLeaderDockside          // The Dockside Crew's leader, in the north-east.
+	StoryLeaderFoundry           // The Foundry's leader, in the south-west.
+	StoryLeaderMarrow            // The Marrow Boys' leader, in the south-east.
 	storyTags
 )
 
 // valid reports whether a tag names someone the story cares about.
 func (t StoryTag) valid() bool { return t > StoryNone && t < storyTags }
+
+// leaderIndex reports which gang leader a tag names, or -1 if it is not a leader. The four leader tags are consecutive,
+// in gang order, so the index is the offset from the first.
+func (t StoryTag) leaderIndex() int {
+	switch {
+	case t >= StoryLeaderKestrels && t < StoryLeaderKestrels+gangLeaderCount:
+		return int(t - StoryLeaderKestrels)
+	}
+	return -1
+}
 
 const (
 	// storyCallAfter is how many ordinary jobs the player must pass before the story rings.
@@ -28,22 +42,29 @@ const (
 	storyStageBeach   = 1 // Speak to Salt on the beach.
 	storyStageBank    = 2 // Rob the bank after dark.
 	storyStageDeliver = 3 // Bring the take back to the cafe.
+	storyStageLeaders = 4 // Part two: run a fetch for each of the four gang leaders, in any order.
 )
 
 // storyState is how the story is unfolding: whether the one-shot call has been made, which step the player is on,
 // and where the people the story is about are.
 type storyState struct {
-	seen     bool // The story call has been answered at least once.
-	ringing  bool // The booth that is ringing is the story's call.
-	stage    int  // Which step the player is on; meaningful once a story mission is running.
-	contact  int  // The interior holding the cafe contact, or -1.
-	beachPed int  // The index in Simulation.peds of the beach contact, or -1.
-	dialogue *dialogueState
+	seen      bool // The story call has been answered at least once.
+	ringing   bool // The booth that is ringing is the story's call.
+	stage     int  // Which step the player is on; meaningful once a story mission is running.
+	contact   int  // The interior holding the cafe contact, or -1.
+	beachPed  int  // The index in Simulation.peds of the beach contact, or -1.
+	part2     bool // The bank job is done and the four gang leaders are waiting.
+	part2Done bool // All four fetches are done; the next part is set up.
+	leaders   [gangLeaderCount]leaderState
+	dialogue  *dialogueState
 }
 
 // dialogueState is an open conversation: which node of the graph is showing.
 type dialogueState struct {
 	node string
+	// leader is 0 for the main story's conversation, or a gang leader's index plus one, so an accepting reply knows
+	// whose fetch it is taking on.
+	leader int
 }
 
 // DialogueOption is one thing the player can say in reply.
@@ -116,7 +137,11 @@ func (s *Simulation) ChooseDialogue(index int) bool {
 	}
 	opt := node.Options[index]
 	if opt.Accept {
-		s.advanceStory()
+		if d.leader > 0 {
+			s.acceptLeaderFetch(d.leader - 1)
+		} else {
+			s.advanceStory()
+		}
 	}
 	if opt.Next == "" {
 		s.story.dialogue = nil
@@ -193,6 +218,10 @@ func (s *Simulation) advanceStory() {
 // stepStoryMission runs the current step of the story, deciding when it is done.
 func (s *Simulation) stepStoryMission(m *Mission) {
 	// A story job has no clock: it waits as long as the player needs.
+	if m.Stage == storyStageLeaders {
+		m.Objective = s.gangObjective()
+		return
+	}
 	switch m.Stage {
 	case storyStageCafe, storyStageBeach, storyStageDeliver:
 		m.Objective = storyObjective(m.Stage)
@@ -217,6 +246,16 @@ func (s *Simulation) storySaid(who StoryTag) bool {
 			return true
 		}
 		s.endMission(true, "")
+		s.startGangStory()
+		return true
+	}
+	// A leader the story is about is handled in its own file.
+	if i := who.leaderIndex(); i >= 0 {
+		return s.leaderSaid(i)
+	}
+	// In part two the cafe contact just points the player at the four leaders.
+	if who == StoryCafeContact && s.story.part2 {
+		s.say(s.walker.X, s.walker.Y, gangPart2CafeLine, false)
 		return true
 	}
 	node := "offer"
@@ -292,6 +331,8 @@ func (s *Simulation) storyMarkers() []Marker {
 		if p, ok := s.city.nearestBankDoor(vec{px, py}); ok {
 			return []Marker{{X: p.x, Y: p.y, Kind: MarkerGoal}}
 		}
+	case storyStageLeaders:
+		return s.leaderMarkers()
 	}
 	return nil
 }

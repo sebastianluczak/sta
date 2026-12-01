@@ -388,6 +388,19 @@ func (s *Simulation) endMission(passed bool, reason string) {
 	s.mission, s.nextRing = nil, s.ringGap()
 }
 
+// clearMissionMarks drops the flags a job sets on the world: the marked car and target, the escort, and any mob cars.
+// It leaves s.mission alone, so a caller can start a fresh job in its place.
+func (s *Simulation) clearMissionMarks() {
+	s.removeMobCars()
+	for i := range s.parked {
+		s.parked[i].Mission = false
+	}
+	for i := range s.peds {
+		s.peds[i].Target, s.peds[i].Escort = false, false
+	}
+	s.driveMission = false
+}
+
 // doorOutside is the point just outside the first door of the first interior of a kind.
 func (c City) doorOutside(kind InteriorKind) (vec, bool) {
 	for _, in := range c.Interiors {
