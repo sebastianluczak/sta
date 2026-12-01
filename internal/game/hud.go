@@ -277,14 +277,53 @@ func (h *hud) districtCard(top float64) float64 {
 	if !ok {
 		return top
 	}
-	height := 2*h.pad + h.label
-	cardW := math.Round(h.h*0.2*minimapViewW/minimapViewH) + float64(4*h.u)
+	// The card is as wide as the minimap above it, but never narrower than its text; a long name wraps to a
+	// second row rather than spilling out.
+	minW := math.Round(h.h*0.2*minimapViewW/minimapViewH) + float64(4*h.u)
+	lines := h.wrapLabel(name, minW-2*h.pad)
+	inner := minW
+	for _, line := range lines {
+		inner = max(inner, h.width(line, h.label))
+	}
+	cardW := inner + 2*h.pad
+	height := 2*h.pad + float64(len(lines))*h.label + float64(max(0, len(lines)-1))*(h.gap*0.5)
 	x := h.w - h.margin - cardW
 	y := top + h.gap*0.6
 	h.panel(rect(x, y, cardW, height), accent, 1)
-	width := h.width(name, h.label) + 2*h.pad
-	h.text(name, h.label, x+cardW/2-width/2+h.pad, y+h.pad, hudBright)
+	for i, line := range lines {
+		lineW := h.width(line, h.label)
+		h.text(line, h.label, x+cardW/2-lineW/2, y+h.pad+float64(i)*(h.label+h.gap*0.5), hudBright)
+	}
 	return y + height
+}
+
+// wrapLabel breaks a label into rows that fit a width, on spaces. A separator is kept on the end of the word
+// before it, so a line never starts with one.
+func (h *hud) wrapLabel(text string, width float64) []string {
+	words := strings.Fields(text)
+	if len(words) == 0 {
+		return nil
+	}
+	// Glue a separator onto the word before it, so it cannot begin a line.
+	glued := make([]string, 0, len(words))
+	for _, w := range words {
+		if w == "·" && len(glued) > 0 {
+			glued[len(glued)-1] += " ·"
+			continue
+		}
+		glued = append(glued, w)
+	}
+	var lines []string
+	line := glued[0]
+	for _, w := range glued[1:] {
+		if h.width(line+" "+w, h.label) <= width {
+			line += " " + w
+			continue
+		}
+		lines = append(lines, line)
+		line = w
+	}
+	return append(lines, line)
 }
 
 // districtLabel is what the district card says at a point: the street and district if the street is named, or

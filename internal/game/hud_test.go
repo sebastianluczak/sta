@@ -316,3 +316,32 @@ func TestDistrictLabelIsEmptyOffTheMap(t *testing.T) {
 		t.Error("a point in the sea has a district label")
 	}
 }
+
+func TestDistrictCardFitsLongNames(t *testing.T) {
+	t.Parallel()
+
+	for _, height := range []int{384, 768, 1152, 1536} {
+		h := testHUD(t, height)
+		// The longest label the city can produce, at the smallest width the card may take.
+		longest := "Hollow Lane  ·  Kestrel Heights"
+		minW := math.Round(h.h*0.2*minimapViewW/minimapViewH) + float64(4*h.u)
+		lines := h.wrapLabel(longest, minW-2*h.pad)
+		if len(lines) == 0 {
+			t.Fatalf("height %d: the label wrapped to nothing", height)
+		}
+		inner := minW
+		for _, line := range lines {
+			inner = max(inner, h.width(line, h.label))
+		}
+		cardW := inner + 2*h.pad
+		if cardW > h.w-2*h.margin {
+			t.Errorf("height %d: the card is %v wide, wider than the screen allows (%v)", height, cardW, h.w-2*h.margin)
+		}
+		// Every row must fit the card.
+		for _, line := range lines {
+			if w := h.width(line, h.label); w > inner+1e-9 {
+				t.Errorf("height %d: row %q is %v wide, over the card's %v", height, line, w, inner)
+			}
+		}
+	}
+}
