@@ -8,6 +8,8 @@ import (
 const (
 	dayGuards   = 4 // On the warehouse floor in daylight.
 	nightGuards = 2 // Still there after dark.
+	// A bank has a single guard, on shift day and night, armed with an SMG.
+	bankGuards = 1
 	// patrolPoints is how many places a guard's rounds visit.
 	patrolPoints = 8
 	// guardClearOfDoor keeps a guard from starting right where the player walks in.

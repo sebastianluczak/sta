@@ -545,8 +545,9 @@ func (in Interior) patrolPoints(front image.Point, rng *rand.Rand) []image.Point
 	return chosen
 }
 
-// postGuards sets the patrol and puts the four guards of the day shift on it, away from the front door. Two of them
-// stay on through the night. It reports false if the room has no room to patrol.
+// postGuards sets the patrol and puts the guards of the day shift on it, away from the front door. A warehouse has
+// four by day and two overnight; a bank has a single guard, on day and night. It reports false if the room has no room
+// to patrol.
 func (in *Interior) postGuards(front image.Point, rng *rand.Rand) bool {
 	in.Patrol = in.patrolPoints(front, rng)
 	if len(in.Patrol) < 4 {
@@ -558,19 +559,20 @@ func (in *Interior) postGuards(front image.Point, rng *rand.Rand) bool {
 			starts = append(starts, in.Patrol[i])
 		}
 	}
-	if len(starts) < dayGuards {
+	day, night := dayGuards, nightGuards
+	weapon := WeaponPistol
+	if in.Kind == InteriorBank {
+		day, night, weapon = bankGuards, bankGuards, WeaponSMG
+	}
+	if len(starts) < day {
 		return false
 	}
-	for i, at := range starts[:dayGuards] {
-		weapon := WeaponPistol
-		if in.Kind == InteriorBank {
-			weapon = WeaponSMG
-		}
+	for i, at := range starts[:day] {
 		in.Occupants = append(in.Occupants, Occupant{
 			Role: RoleGuard, Uniform: UniformGuard, Look: rng.IntN(PedLooks),
 			Weapon: weapon,
 			X:      float64(at.X) + 0.5, Y: float64(at.Y) + 0.5, Heading: rng.Float64() * 2 * math.Pi,
-			health: guardHealth, night: i < nightGuards, pause: 2 * rng.Float64(),
+			health: guardHealth, night: i < night, pause: 2 * rng.Float64(),
 		})
 	}
 	return true
