@@ -164,6 +164,9 @@ func (s *Simulation) copRoundHitsPlayer(b *Bullet) bool {
 			return false
 		}
 		s.bulletHits = append(s.bulletHits, BulletHit{X: b.X, Y: b.Y, Surface: SurfacePerson})
+		if s.god {
+			return true // IDDQD: gunfire cannot hurt the player.
+		}
 		if s.hp = math.Max(0, s.hp-b.damage); s.hp == 0 && !s.wasted {
 			s.wasted = true
 		}

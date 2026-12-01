@@ -64,6 +64,7 @@ type Game struct {
 	umbrellaSprites [drive.TowelColors]*ebiten.Image
 	shop            shopState
 	dialogue        dialogueState
+	console         consoleState
 	gunSprites      map[drive.Weapon]*ebiten.Image
 	copCar          *ebiten.Image
 	mobCar          *ebiten.Image
@@ -198,6 +199,13 @@ func (g *Game) Update() error {
 	}
 	if g.mode == screenDialogue {
 		return g.updateDialogue()
+	}
+	if g.mode == screenConsole {
+		return g.updateConsole()
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyBackquote) {
+		g.openConsole()
+		return nil
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
 		g.openMenu()
@@ -397,6 +405,8 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		g.drawShop(screen)
 	case screenDialogue:
 		g.drawDialogue(screen)
+	case screenConsole:
+		g.drawConsole(screen)
 	default:
 		g.drawHUD(screen, sky)
 		g.drawWasted(screen)

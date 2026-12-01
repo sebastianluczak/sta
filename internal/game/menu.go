@@ -35,6 +35,7 @@ const (
 	screenPlaying
 	screenShop     // A shopkeeper's menu.
 	screenDialogue // A conversation with someone the story is about.
+	screenConsole  // The debug console.
 )
 
 // menuEntry is one choice in the menu.

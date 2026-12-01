@@ -107,12 +107,13 @@ type Simulation struct {
 	mission       *Mission             // The job the player has taken.
 	missionEvents []MissionEvent
 	missionRng    *rand.Rand
-	story         storyState           // How the story is unfolding, if it has begun.
-	ringBooth     int     // The telephone booth that is ringing, or -1.
-	ringLeft      float64 // Seconds before it stops.
-	nextRing      float64 // Seconds until the next call.
-	passed        int     // Missions passed this game.
-	driveMission  bool    // The player is driving the car a job is about.
+	story         storyState // How the story is unfolding, if it has begun.
+	god           bool       // Set by the IDDQD cheat: the player cannot be hurt by gunfire.
+	ringBooth     int        // The telephone booth that is ringing, or -1.
+	ringLeft      float64    // Seconds before it stops.
+	nextRing      float64    // Seconds until the next call.
+	passed        int        // Missions passed this game.
+	driveMission  bool       // The player is driving the car a job is about.
 	npcRng        *rand.Rand
 	repairLeft    float64 // Seconds of work left on the car in the repair bay.
 	spillCount    int     // Pools of drink ever spilled, so each gets its own shape.
@@ -181,6 +182,7 @@ func (s *Simulation) Reset() {
 	s.loot, s.looted = nil, nil
 	s.mission, s.ringBooth, s.driveMission = nil, -1, false
 	s.story = storyState{contact: -1, beachPed: -1}
+	s.god = false
 	s.nextRing = firstRingMin + (firstRingMax-firstRingMin)*s.missionRng.Float64()
 	s.npcRng = rand.New(rand.NewPCG(88, 88))
 	s.repairLeft = 0
