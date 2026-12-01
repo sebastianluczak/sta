@@ -165,7 +165,8 @@ func (g *Game) drawHUD(screen *ebiten.Image, sky skyState) {
 	h.repairCard()
 	h.arrestCard()
 	mapBottom := h.minimapCard()
-	walletBottom := h.walletCard(mapBottom)
+	districtBottom := h.districtCard(mapBottom)
+	walletBottom := h.walletCard(districtBottom)
 	h.struckCard(walletBottom)
 	h.speedCard()
 	h.prompt()
@@ -266,6 +267,37 @@ func (h *hud) minimapCard() float64 {
 	}
 	h.text("N", h.label, x0+cardW/2-h.label/2, y0+border+2*float64(h.u)+h.label*0.3, fade(hudBright, 0.65))
 	return y0 + cardH
+}
+
+// districtCard names the part of the city the player is in, and the street if it is one of the named ones. It
+// returns the card's bottom edge.
+func (h *hud) districtCard(top float64) float64 {
+	view := h.g.sim.Viewpoint()
+	name, accent, ok := districtLabel(h.g.sim.City(), view.X, view.Y)
+	if !ok {
+		return top
+	}
+	height := 2*h.pad + h.label
+	cardW := math.Round(h.h*0.2*minimapViewW/minimapViewH) + float64(4*h.u)
+	x := h.w - h.margin - cardW
+	y := top + h.gap*0.6
+	h.panel(rect(x, y, cardW, height), accent, 1)
+	width := h.width(name, h.label) + 2*h.pad
+	h.text(name, h.label, x+cardW/2-width/2+h.pad, y+h.pad, hudBright)
+	return y + height
+}
+
+// districtLabel is what the district card says at a point: the street and district if the street is named, or
+// just the district. It reports false off the blocks, where there is nothing to name.
+func districtLabel(city drive.City, x, y float64) (name string, accent color.RGBA, ok bool) {
+	district, ok := city.DistrictAt(x, y)
+	if !ok {
+		return "", menuTeal, false
+	}
+	if street, onStreet := city.StreetAt(x, y); onStreet {
+		return street + "  ·  " + district.Name, menuAmber, true
+	}
+	return district.Name, menuTeal, true
 }
 
 // struckCard counts the pedestrians knocked down.

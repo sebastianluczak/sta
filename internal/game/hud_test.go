@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -287,5 +288,31 @@ func TestWantedCardIsWideEnoughForEveryCaption(t *testing.T) {
 	}
 	if len(wantedStates) != 2 || wantedStates[0] != "SEARCHING" || wantedStates[1] != "SPOTTED" {
 		t.Errorf("wanted captions %v changed: check the card still fits them", wantedStates)
+	}
+}
+
+func TestDistrictLabelNamesTheDistrict(t *testing.T) {
+	t.Parallel()
+
+	city := drive.New().City()
+	if len(city.Districts) == 0 {
+		t.Fatal("the city has no districts")
+	}
+	bi := city.Districts[0].Blocks[0]
+	mid := city.Blocks[bi].Lot.Min.Add(city.Blocks[bi].Lot.Size().Div(2))
+	name, _, ok := districtLabel(city, float64(mid.X), float64(mid.Y))
+	if !ok || name == "" {
+		t.Fatalf("districtLabel at a block gave %q, %v", name, ok)
+	}
+	if !strings.Contains(name, city.Districts[0].Name) {
+		t.Errorf("label %q does not name the district %q", name, city.Districts[0].Name)
+	}
+}
+
+func TestDistrictLabelIsEmptyOffTheMap(t *testing.T) {
+	t.Parallel()
+
+	if _, _, ok := districtLabel(drive.New().City(), -10000, -10000); ok {
+		t.Error("a point in the sea has a district label")
 	}
 }
