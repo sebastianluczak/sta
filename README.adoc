@@ -6,7 +6,7 @@ A spiritual successor for Grand Theft Auto I and II.
 
 TIP: DOWNLOAD THE LATEST WINDOWS BUILD FROM THE RELEASES PAGE.
 
-You can also link:https://jaszczomppszeszczeni.itch.io/small-theft-auto[Play STA on itch.io]! (link:https://itch.io/embed-upload/20965559?color=141414[fullscreen link for better experience])
+You can also link:https://jaszczomppszeszczeni.itch.io/small-theft-auto[Play STA on itch.io]! (link:https://itch.io/embed-upload/20985439?color=141414[fullscreen link for better experience])
 
 image::image.png[First playable version of STA]
 
