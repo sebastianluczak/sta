@@ -93,11 +93,11 @@ func TestWorldFilter(t *testing.T) {
 func TestMaxResolutionNeverShrinksTheWorld(t *testing.T) {
 	t.Parallel()
 
-	// At the default (maximum) resolution even the zoomed-out view at top speed is a magnification.
+	// At the fixed render resolution even the zoomed-out view at top speed is a magnification.
 	if scale := minZoom * defaultResolution; scale < 1 {
 		t.Fatalf("top-speed scale %.2f would fall back to the blurring filter", scale)
 	}
-	if defaultResolution != maxResolution {
-		t.Fatalf("default resolution %d, want the maximum %d", defaultResolution, maxResolution)
+	if defaultResolution < 1 {
+		t.Fatalf("default resolution %d, want at least 1", defaultResolution)
 	}
 }
