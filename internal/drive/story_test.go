@@ -293,8 +293,13 @@ func TestDeliveringTheLootPassesTheStory(t *testing.T) {
 	}
 	s.standing(x, y+talkReach-1)
 	s.Step(Input{Use: true})
-	if _, active := s.Mission(); active {
-		t.Fatal("the story is still on after the take was delivered")
+	// Part one ends, but part two (the four gang leaders) begins at once.
+	m, active := s.Mission()
+	if !active || m.Kind != MissionStory || m.Stage != storyStageLeaders {
+		t.Fatalf("after the take the mission is %+v (active=%v), want the gang-leader hub", m, active)
+	}
+	if !s.story.part2 {
+		t.Error("part two did not begin after the take was delivered")
 	}
 	if s.Coins() != coins+storyReward {
 		t.Errorf("wallet %d, want %d: the story reward", s.Coins(), coins+storyReward)

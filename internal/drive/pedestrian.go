@@ -42,6 +42,9 @@ type Pedestrian struct {
 	Look    int // Outfit, from 0 to PedLooks-1.
 	// Sunbathing is lying on a towel on the beach, going nowhere until something frightens them.
 	Sunbathing bool
+	// Still is someone who holds their spot on the sidewalk, going nowhere unless a car scares them off: the gang
+	// leaders the story sends the player to.
+	Still bool
 	// Target is the person a job wants knocked down.
 	Target bool
 	// Escort is a witness waiting by the street for a lift, safe from traffic and gunfire until they are picked up.
@@ -196,6 +199,9 @@ func (s *Simulation) stepPedestrians() {
 				continue // Still lying there.
 			}
 			ped.Sunbathing = false // Frightened: up and running.
+		}
+		if ped.Still && ped.State == PedWalking && !scared {
+			continue // Holding their spot until something frightens them off.
 		}
 		s.walk(ped, scared)
 	}

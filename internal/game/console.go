@@ -3,6 +3,7 @@ package game
 import (
 	"image"
 	"image/color"
+	"strconv"
 	"strings"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -69,7 +70,11 @@ func (g *Game) updateConsole() error {
 
 // runCommand carries out a console command and returns what to print.
 func (g *Game) runCommand(line string) []string {
-	switch strings.ToUpper(line) {
+	cmd := strings.ToUpper(strings.TrimSpace(line))
+	if arg, ok := strings.CutPrefix(cmd, "MISSION "); ok {
+		return g.debugMission(arg)
+	}
+	switch cmd {
 	case "IDDQD":
 		g.sim.SetGod(true)
 		return []string{"GOD MODE ON."}
@@ -82,13 +87,49 @@ func (g *Game) runCommand(line string) []string {
 			return []string{"GOD MODE ON."}
 		}
 		return []string{"GOD MODE OFF."}
+	case "MISSION", "NEXT":
+		return g.debugCycle()
+	case "CLEAR", "CLEARMISSION":
+		g.sim.DebugClearMission()
+		return []string{"MISSION CLEARED."}
 	case "HELP":
-		return []string{"IDDQD - GOD MODE", "IDKFA - ALL WEAPONS AND AMMO", "GOD - TOGGLE GOD MODE", "ESC - CLOSE"}
+		return []string{
+			"IDDQD - GOD MODE", "IDKFA - ALL WEAPONS AND AMMO", "GOD - TOGGLE GOD MODE",
+			"MISSION - CYCLE JOBS", "MISSION <NAME> - START A JOB", "CLEAR - DROP THE JOB", "ESC - CLOSE",
+		}
 	case "":
 		return nil
 	default:
-		return []string{"UNKNOWN COMMAND: " + strings.ToUpper(line)}
+		return []string{"UNKNOWN COMMAND: " + cmd}
 	}
+}
+
+// debugCycle starts the next job in the cycle and says which.
+func (g *Game) debugCycle() []string {
+	kind, ok := g.sim.DebugCycleMission()
+	if !ok {
+		return []string{"NO JOB AVAILABLE HERE. MOVE AND TRY AGAIN."}
+	}
+	return []string{"STARTED " + drive.MissionName(kind) + "."}
+}
+
+// debugMission starts the job named in a "MISSION <name>" command, by name or number in the cycle.
+func (g *Game) debugMission(arg string) []string {
+	arg = strings.TrimSpace(arg)
+	kind, ok := drive.MissionKindByName(arg)
+	if !ok {
+		if n, err := strconv.Atoi(arg); err == nil && n >= 1 && n <= len(drive.MissionCycle()) {
+			kind = drive.MissionCycle()[n-1]
+			ok = true
+		}
+	}
+	if !ok {
+		return []string{"UNKNOWN JOB: " + arg + ". TRY " + strings.Join(drive.MissionNames(), ", ") + "."}
+	}
+	if !g.sim.DebugStartMission(kind) {
+		return []string{"NO " + drive.MissionName(kind) + " AVAILABLE HERE. MOVE AND TRY AGAIN."}
+	}
+	return []string{"STARTED " + drive.MissionName(kind) + "."}
 }
 
 // drawConsole dims the world and shows the log and the input line.
