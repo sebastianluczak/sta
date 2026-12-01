@@ -64,6 +64,7 @@ type Game struct {
 	umbrellaSprites [drive.TowelColors]*ebiten.Image
 	shop            shopState
 	dialogue        dialogueState
+	console         consoleState
 	gunSprites      map[drive.Weapon]*ebiten.Image
 	copCar          *ebiten.Image
 	mobCar          *ebiten.Image
@@ -75,7 +76,8 @@ type Game struct {
 	helpPinned      bool    // The player asked for the help card with H.
 	shadersWarm     bool    // The interior shader has been built by the graphics driver.
 	zoom            float64
-	resolution      int // Render scale: the screen is drawn at drive.Width*resolution by drive.Height*resolution.
+	debugZoom       float64 // A debug multiplier on the camera zoom; plus/minus change it, shift-0 resets it.
+	resolution      int     // Render scale: the screen is drawn at drive.Width*resolution by drive.Height*resolution.
 	ticks           int
 	hour            float64 // Time of day, 0 to 24.
 	timeSpeed       int     // Index into timeSpeeds.
@@ -168,6 +170,7 @@ func New() (*Game, error) {
 		menuFont:        menuFont,
 		mode:            screenMenu,
 		zoom:            1,
+		debugZoom:       1,
 		hour:            startHour,
 		resolution:      defaultResolution,
 		scores:          loadScoreboard(),
@@ -183,7 +186,8 @@ func (g *Game) Update() error {
 	if inpututil.IsKeyJustPressed(ebiten.KeyF3) {
 		g.perf.enabled = !g.perf.enabled
 	}
-	g.updateResolution()
+	g.updateTitle()
+	g.updateDebugZoom()
 	if inpututil.IsKeyJustPressed(ebiten.KeyM) {
 		g.sound.toggleMute()
 	}
@@ -195,6 +199,13 @@ func (g *Game) Update() error {
 	}
 	if g.mode == screenDialogue {
 		return g.updateDialogue()
+	}
+	if g.mode == screenConsole {
+		return g.updateConsole()
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyBackquote) {
+		g.openConsole()
+		return nil
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
 		g.openMenu()
@@ -212,6 +223,7 @@ func (g *Game) Update() error {
 		g.sound.reset()
 		g.sound.getIn()
 		g.zoom = 1
+		g.debugZoom = 1
 		g.playerDoor, g.wasOnFoot = 0, false
 		g.wallet = walletDisplay{shown: float64(g.sim.Coins())}
 		return nil
@@ -300,7 +312,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	car := g.sim.Viewpoint()
 	isDriving := !g.sim.OnFoot()
 	sky := skyAt(g.hour)
-	zoom := g.zoom * float64(g.resolution)
+	zoom := g.zoom * g.debugZoom * float64(g.resolution)
 	if t := g.interior.eased(); t > 0 && g.interior.active < len(g.interior.slots) {
 		car, zoom = interiorCamera(car, g.sim.City().Interiors[g.interior.active], zoom, t)
 	}
@@ -393,6 +405,8 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		g.drawShop(screen)
 	case screenDialogue:
 		g.drawDialogue(screen)
+	case screenConsole:
+		g.drawConsole(screen)
 	default:
 		g.drawHUD(screen, sky)
 		g.drawWasted(screen)
