@@ -1,0 +1,129 @@
+package game
+
+import (
+	"image"
+	"image/color"
+	"strings"
+
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
+	"github.com/hajimehoshi/ebiten/v2/text/v2"
+	"github.com/sebastianluczak/sta/internal/drive"
+	"github.com/sebastianluczak/sta/internal/sfx"
+)
+
+// dialogueState is the conversation screen: which line is highlighted.
+type dialogueState struct {
+	selection int
+}
+
+// openDialogue pauses the game and shows the conversation the player has started.
+func (g *Game) openDialogue() {
+	g.mode = screenDialogue
+	g.dialogue = dialogueState{}
+	g.sound.pause()
+	g.sound.beep(sfx.UISelect)
+}
+
+// updateDialogue moves the highlight, says what the player chose and lets them leave. The world stands still.
+func (g *Game) updateDialogue() error {
+	node, open := g.sim.Dialogue()
+	if !open {
+		g.mode = screenPlaying
+		return nil
+	}
+	delta := 0
+	if inpututil.IsKeyJustPressed(ebiten.KeyArrowUp) || inpututil.IsKeyJustPressed(ebiten.KeyW) {
+		delta--
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyArrowDown) || inpututil.IsKeyJustPressed(ebiten.KeyS) {
+		delta++
+	}
+	if moved := stepSelection(g.dialogue.selection, delta, len(node.Options)); moved != g.dialogue.selection {
+		g.sound.beep(sfx.UIMove)
+		g.dialogue.selection = moved
+	}
+
+	switch {
+	case inpututil.IsKeyJustPressed(ebiten.KeyEscape):
+		g.mode = screenPlaying
+		g.sound.beep(sfx.UIBack)
+	case len(node.Options) > 0 && (inpututil.IsKeyJustPressed(ebiten.KeyEnter) ||
+		inpututil.IsKeyJustPressed(ebiten.KeyNumpadEnter) || inpututil.IsKeyJustPressed(ebiten.KeySpace)):
+		g.sound.beep(sfx.UISelect)
+		if !g.sim.ChooseDialogue(g.dialogue.selection) {
+			g.mode = screenPlaying
+		}
+		g.dialogue.selection = 0
+	}
+	g.wallet.step(g.sim.Coins())
+	return nil
+}
+
+// wrapLines breaks a line into rows that fit a width, on spaces.
+func wrapLines(text string, face *text.GoTextFace, width float64) []string {
+	words := strings.Fields(text)
+	if len(words) == 0 {
+		return nil
+	}
+	var lines []string
+	line := words[0]
+	for _, w := range words[1:] {
+		if lineWidth, _ := measureText(line+" "+w, face); lineWidth <= width {
+			line += " " + w
+			continue
+		}
+		lines = append(lines, line)
+		line = w
+	}
+	return append(lines, line)
+}
+
+// drawDialogue dims the world and shows what the other person said, and what the player can say back.
+func (g *Game) drawDialogue(screen *ebiten.Image) {
+	bounds := screen.Bounds()
+	dim := ebiten.DrawImageOptions{}
+	dim.GeoM.Scale(float64(bounds.Dx()), float64(bounds.Dy()))
+	dim.ColorScale.Scale(0, 0, 0, 0.75)
+	screen.DrawImage(g.pixel, &dim)
+
+	layer := g.menuLayer
+	layer.Clear()
+	node, open := g.sim.Dialogue()
+	if !open {
+		return
+	}
+	g.drawCentred(layer, node.Speaker, 16, 14, menuPink)
+	fill(layer, image.Rect(48, 38, drive.Width-48, 40), menuPink)
+	fill(layer, image.Rect(48, 42, drive.Width-48, 43), menuTeal)
+
+	// The line, wrapped over as many rows as it needs.
+	lines := wrapLines(node.Line, g.face(8), drive.Width-104)
+	y := 54.0
+	for _, line := range lines {
+		g.drawTextAt(layer, line, 8, 52, y, hudBright)
+		y += 12
+	}
+	y += 8
+
+	for i, opt := range node.Options {
+		ink := color.Color(menuIdle)
+		if i == g.dialogue.selection {
+			ink = menuLit
+			fill(layer, image.Rect(40, int(y)-4, drive.Width-40, int(y)+18), color.NRGBA{R: 255, G: 255, B: 255, A: 22})
+			fill(layer, image.Rect(40, int(y)-4, 42, int(y)+18), menuPink)
+		}
+		g.drawTextAt(layer, opt.Text, 8, 52, y, ink)
+		y += 22
+	}
+
+	hint := "UP/DOWN: SELECT   ENTER: SAY   ESC: LEAVE"
+	if len(node.Options) == 0 {
+		hint = "ENTER: LEAVE   ESC: LEAVE"
+	}
+	g.drawCentred(layer, hint, 8, 238, menuIdle)
+
+	opts := ebiten.DrawImageOptions{}
+	opts.GeoM.Scale(float64(g.resolution), float64(g.resolution))
+	screen.DrawImage(layer, &opts)
+}

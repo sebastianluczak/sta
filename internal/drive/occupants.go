@@ -47,15 +47,16 @@ const (
 // Occupant is a person inside a building. Heading is in radians and Stride is how far they have walked, for animating
 // their steps.
 type Occupant struct {
-	Role    Role
-	Uniform Uniform
-	Look    int // Outfit from the crowd's, 0 to PedLooks-1, for those without a uniform.
-	Seated  bool
-	Mood    Mood
-	X, Y    float64
-	Heading float64
-	Stride  float64
-	Weapon  Weapon // The weapon carried by a guard.
+	Role     Role
+	Uniform  Uniform
+	Look     int // Outfit from the crowd's, 0 to PedLooks-1, for those without a uniform.
+	Seated   bool
+	Mood     Mood
+	StoryTag StoryTag // Set for someone the story is about; StoryNone for everyone else.
+	X, Y     float64
+	Heading  float64
+	Stride   float64
+	Weapon   Weapon // The weapon carried by a guard.
 
 	path  []image.Point
 	pause float64
@@ -918,8 +919,15 @@ func (s *Simulation) Interaction() (Interaction, bool) {
 			return Interaction{Kind: InteractSell, Price: s.CarriedValue(), Who: i}, true
 		}
 		talkable := o.Role != RoleGuard && (o.Role != RoleKeeper || o.Mood != MoodCalm || in.Kind == InteriorFence)
-		if talkable && d <= reach && d < nearest {
-			best, nearest = Interaction{Kind: InteractTalk, Who: i}, d
+		if talkable && d <= reach {
+			// Someone the story is about is always the one you mean, even if another is a step nearer.
+			rank := d
+			if o.StoryTag != StoryNone {
+				rank = 0
+			}
+			if rank < nearest {
+				best, nearest = Interaction{Kind: InteractTalk, Who: i}, rank
+			}
 		}
 	}
 	for i, f := range in.Furniture {
@@ -967,6 +975,10 @@ func (s *Simulation) interact(act Interaction) {
 		}
 		o := &crowd[act.Who]
 		o.Heading = math.Atan2(s.walker.Y-o.Y, s.walker.X-o.X)
+		if o.StoryTag != StoryNone && s.storySaid(o.StoryTag) {
+			s.talks++
+			return
+		}
 		s.say(o.X, o.Y, s.lineFor(*o, s.city.Interiors[index].Kind), false)
 		s.talks++
 	}

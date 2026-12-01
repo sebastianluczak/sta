@@ -16,6 +16,7 @@ const (
 	MissionCar                              // Steal a certain car and deliver it.
 	MissionEscort                           // Drive a witness to a safe house with the mob on your tail.
 	missionKinds
+	MissionStory // A multi-stage job that unfolds over the city; never offered at random.
 )
 
 const (
@@ -45,6 +46,8 @@ type Mission struct {
 	Goal      int     // And the value wanted.
 	Escort    bool    // The job has a passenger, whose health is shown.
 	Health    float64 // The passenger's health, from vipHealth down to zero.
+
+	Stage int // For a story job: which step of the story it is on.
 
 	dropoff image.Point // Where a stolen car goes, or the witness.
 	aboard  bool        // The witness is in the car.
@@ -113,10 +116,19 @@ func (s *Simulation) stepMissions() {
 	if s.ringBooth >= 0 {
 		if s.ringLeft -= stepSeconds; s.ringLeft <= 0 {
 			s.ringBooth, s.nextRing = -1, s.ringGap()
+			s.story.ringing = false
 		}
 		return
 	}
 	if s.wasted || s.busted {
+		return
+	}
+	// Once three jobs are done, the story rings once, whatever the ordinary call timer is doing.
+	if !s.story.seen && s.passed >= storyCallAfter {
+		if s.ringStory() {
+			return
+		}
+		s.nextRing = ringRetry
 		return
 	}
 	if s.nextRing -= stepSeconds; s.nextRing > 0 {
@@ -137,15 +149,41 @@ func (s *Simulation) stepMissions() {
 	s.ringBooth, s.ringLeft = near[s.missionRng.IntN(len(near))], ringSeconds
 }
 
+// ringStory rings a booth for the story's one call, if the player is near enough to hear one. It reports whether a
+// booth is now ringing.
+func (s *Simulation) ringStory() bool {
+	px, py := s.playerPos()
+	var near []int
+	for i, booth := range s.city.Booths {
+		bx, by := booth.Centre()
+		if d := math.Hypot(bx-px, by-py); d >= ringNearMin && d <= ringNearMax {
+			near = append(near, i)
+		}
+	}
+	if len(near) == 0 {
+		return false
+	}
+	s.ringBooth, s.ringLeft = near[s.missionRng.IntN(len(near))], ringSeconds
+	s.story.ringing = true
+	return true
+}
+
 // answerPhone picks up the ringing phone and gives the player a job.
 func (s *Simulation) answerPhone() {
 	booth := s.city.Booths[s.ringBooth]
 	s.ringBooth = -1
+	bx, by := booth.Centre()
+	// The story's call is not a job of a kind: it opens the story instead of a random mission.
+	if s.story.ringing {
+		s.story.ringing = false
+		s.startStoryMission()
+		s.say(bx, by, storyCallLine, false)
+		return
+	}
 	for _, k := range s.missionRng.Perm(int(missionKinds) - 1) {
 		if m, ok := s.buildMission(MissionKind(k + 1)); ok {
 			s.mission = m
 			// Lines stack upwards, so the last is said first for the briefing to read from the top down.
-			bx, by := booth.Centre()
 			for _, line := range slices.Backward(m.Briefing) {
 				s.say(bx, by, line, false)
 			}
@@ -248,6 +286,11 @@ func (s *Simulation) missionCar() (Vehicle, bool) {
 // stepMission runs the clock on the player's job and decides whether it is done, or has failed.
 func (s *Simulation) stepMission() {
 	m := s.mission
+	// A story job has no clock and does not end when the player dies or is arrested: it waits.
+	if m.Kind == MissionStory {
+		s.stepStoryMission(m)
+		return
+	}
 	m.Left -= stepSeconds
 	switch {
 	case s.wasted:

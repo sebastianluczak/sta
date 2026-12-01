@@ -33,7 +33,8 @@ type screenMode int
 const (
 	screenMenu screenMode = iota
 	screenPlaying
-	screenShop // A shopkeeper's menu.
+	screenShop    // A shopkeeper's menu.
+	screenDialogue // A conversation with someone the story is about.
 )
 
 // menuEntry is one choice in the menu.
@@ -101,6 +102,7 @@ func (g *Game) startGame(keepWallet bool) {
 	g.zoom = 1
 	g.shake = 0
 	g.shop = shopState{}
+	g.dialogue = dialogueState{}
 	g.repairedFlash = 0
 	g.hasGame = true
 	g.mode = screenPlaying

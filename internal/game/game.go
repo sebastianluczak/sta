@@ -63,6 +63,7 @@ type Game struct {
 	towelSprites    [drive.TowelColors]*ebiten.Image
 	umbrellaSprites [drive.TowelColors]*ebiten.Image
 	shop            shopState
+	dialogue        dialogueState
 	gunSprites      map[drive.Weapon]*ebiten.Image
 	copCar          *ebiten.Image
 	mobCar          *ebiten.Image
@@ -192,6 +193,9 @@ func (g *Game) Update() error {
 	if g.mode == screenShop {
 		return g.updateShop()
 	}
+	if g.mode == screenDialogue {
+		return g.updateDialogue()
+	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
 		g.openMenu()
 		return nil
@@ -230,6 +234,10 @@ func (g *Game) Update() error {
 	simStarted := time.Now()
 	g.sim.Step(drive.Input{Throttle: axis(up, down), Steer: axis(right, left), Handbrake: ebiten.IsKeyPressed(ebiten.KeySpace), Use: use, Fire: fire, NextWeapon: nextWeapon, Select: selected})
 	g.perf.simLast = time.Since(simStarted)
+	if _, open := g.sim.Dialogue(); open && g.mode == screenPlaying {
+		g.openDialogue()
+		return nil
+	}
 	for _, splash := range g.sim.Splashes() {
 		g.sparks.drinkBurst(splash.X, splash.Y)
 	}
@@ -383,6 +391,8 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		g.drawMenu(screen)
 	case screenShop:
 		g.drawShop(screen)
+	case screenDialogue:
+		g.drawDialogue(screen)
 	default:
 		g.drawHUD(screen, sky)
 		g.drawWasted(screen)
