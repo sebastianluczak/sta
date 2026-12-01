@@ -25,6 +25,15 @@ func (g *Game) openDialogue() {
 	g.sound.beep(sfx.UISelect)
 }
 
+// moveSelection steps the highlight by delta when there is something to choose, and reports the new
+// selection. A node with no options never moves, so an empty choice list cannot divide by zero.
+func moveSelection(current, delta, count int) int {
+	if count <= 0 {
+		return current
+	}
+	return stepSelection(current, delta, count)
+}
+
 // updateDialogue moves the highlight, says what the player chose and lets them leave. The world stands still.
 func (g *Game) updateDialogue() error {
 	node, open := g.sim.Dialogue()
@@ -39,7 +48,7 @@ func (g *Game) updateDialogue() error {
 	if inpututil.IsKeyJustPressed(ebiten.KeyArrowDown) || inpututil.IsKeyJustPressed(ebiten.KeyS) {
 		delta++
 	}
-	if moved := stepSelection(g.dialogue.selection, delta, len(node.Options)); moved != g.dialogue.selection {
+	if moved := moveSelection(g.dialogue.selection, delta, len(node.Options)); moved != g.dialogue.selection {
 		g.sound.beep(sfx.UIMove)
 		g.dialogue.selection = moved
 	}

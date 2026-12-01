@@ -54,3 +54,15 @@ func TestDialogueSelectionWraps(t *testing.T) {
 		t.Errorf("up from the first option gave %d, want 1", got)
 	}
 }
+
+func TestMoveSelectionHandlesNoOptions(t *testing.T) {
+	t.Parallel()
+
+	// A node with nothing to say must not move the highlight, and must not divide by zero.
+	if got := moveSelection(0, 1, 0); got != 0 {
+		t.Errorf("moveSelection with no options gave %d, want 0", got)
+	}
+	if got := moveSelection(0, -1, 0); got != 0 {
+		t.Errorf("moveSelection up with no options gave %d, want 0", got)
+	}
+}

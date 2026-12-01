@@ -1,0 +1,30 @@
+task: [run] go run -mod=readonly ./cmd/sta
+panic: runtime error: integer divide by zero
+
+goroutine 9 [running]:
+github.com/sebastianluczak/sta/internal/game.stepSelection(...)
+	/home/night/Development/sta/internal/game/menu.go:75
+github.com/sebastianluczak/sta/internal/game.(*Game).updateDialogue(0xa9fda92a008)
+	/home/night/Development/sta/internal/game/dialogue.go:42 +0x398
+github.com/sebastianluczak/sta/internal/game.(*Game).Update(0xa9fda92a008)
+	/home/night/Development/sta/internal/game/game.go:197 +0x6d5
+main.(*app).Update(0xa9fd9fd7c98?)
+	/home/night/Development/sta/cmd/sta/main.go:25 +0x2f
+github.com/hajimehoshi/ebiten/v2.(*gameForUI).Update(0xa9fd87fa3f0)
+	/home/night/Development/sta/.devenv/state/go/pkg/mod/github.com/hajimehoshi/ebiten/v2@v2.10.6/gameforui.go:102 +0x22
+github.com/hajimehoshi/ebiten/v2/internal/ui.(*context).updateFrameImpl(0xa9fd9068460, {0x10a9e58, 0xa9fda9288c0}, 0x1, 0x40a0f20000000000, 0x4094cc0000000000, 0x879, 0x533, 0x3ff0000000000000, 0xa9fd8a180f0, ...)
+	/home/night/Development/sta/.devenv/state/go/pkg/mod/github.com/hajimehoshi/ebiten/v2@v2.10.6/internal/ui/context.go:230 +0x373
+github.com/hajimehoshi/ebiten/v2/internal/ui.(*context).updateFrame(0xa9fd9068460, {0x10a9e58, 0xa9fda9288c0}, 0x40a0f20000000000, 0x4094cc0000000000, 0x879, 0x533, 0x3ff0000000000000, 0xa9fd8a180f0, 0x1)
+	/home/night/Development/sta/.devenv/state/go/pkg/mod/github.com/hajimehoshi/ebiten/v2@v2.10.6/internal/ui/context.go:115 +0xd7
+github.com/hajimehoshi/ebiten/v2/internal/ui.(*glfwBackend).updateGame(0xa9fd84a9508)
+	/home/night/Development/sta/.devenv/state/go/pkg/mod/github.com/hajimehoshi/ebiten/v2@v2.10.6/internal/ui/ui_glfw.go:1422 +0x1ff
+github.com/hajimehoshi/ebiten/v2/internal/ui.(*glfwBackend).loopGame(0xa9fd84a9508)
+	/home/night/Development/sta/.devenv/state/go/pkg/mod/github.com/hajimehoshi/ebiten/v2@v2.10.6/internal/ui/ui_glfw.go:1323 +0x97
+github.com/hajimehoshi/ebiten/v2/internal/ui.(*glfwBackend).runMultiThread.func2()
+	/home/night/Development/sta/.devenv/state/go/pkg/mod/github.com/hajimehoshi/ebiten/v2@v2.10.6/internal/ui/ui_glfw.go:2219 +0x145
+golang.org/x/sync/errgroup.(*Group).Go.func1()
+	/home/night/Development/sta/.devenv/state/go/pkg/mod/golang.org/x/sync@v0.22.0/errgroup/errgroup.go:93 +0x50
+created by golang.org/x/sync/errgroup.(*Group).Go in goroutine 1
+	/home/night/Development/sta/.devenv/state/go/pkg/mod/golang.org/x/sync@v0.22.0/errgroup/errgroup.go:78 +0xa5
+exit status 2
+task: Failed to run task "run": exit status 1
