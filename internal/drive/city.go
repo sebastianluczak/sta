@@ -119,6 +119,7 @@ type City struct {
 	Bridges     []image.Rectangle // Road decks between the water segments they span.
 	Poles       []Pole
 	Nodes       []Node       // Sidewalk graph for pedestrians; water lots have no links.
+	Gangs       []Gang       // Four crews, each holding a continuous area of the city.
 	Districts   []District   // Named parts of the city; every block is in exactly one.
 	StreetNames []StreetName // The named street lines; most streets are unnamed.
 }
@@ -164,6 +165,7 @@ func newCity() City {
 	city.addNodes()
 	city.addBeach()
 	city.addDistricts()
+	city.addGangs()
 	return city
 }
 

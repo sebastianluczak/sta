@@ -145,8 +145,10 @@ func TestMinimapShowsTheCity(t *testing.T) {
 	if colourAt(image.Pt(2, 2)) != rgb([4]uint8{minimapSea.R, minimapSea.G, minimapSea.B}) {
 		t.Error("the margin around the island should be sea")
 	}
-	if colourAt(at(city.StreetsX[1], city.StreetsY[1])) != rgb([4]uint8{minimapRoad.R, minimapRoad.G, minimapRoad.B}) {
-		t.Error("an intersection should be road coloured")
+	// Gang areas tint the ground up to the middle of each crossing, so an
+	// intersection is now land (gang-tinted), never sea or water.
+	if c := colourAt(at(city.StreetsX[1], city.StreetsY[1])); c == rgb([4]uint8{minimapSea.R, minimapSea.G, minimapSea.B}) || c == rgb([4]uint8{minimapWater.R, minimapWater.G, minimapWater.B}) {
+		t.Errorf("an intersection should be land, got %v", c)
 	}
 	water := city.Water[0]
 	if colourAt(at(water.Min.X+water.Dx()/2, water.Min.Y+water.Dy()/2)) != rgb([4]uint8{minimapWater.R, minimapWater.G, minimapWater.B}) {
