@@ -18,7 +18,7 @@ func (t StoryTag) valid() bool { return t > StoryNone && t < storyTags }
 
 const (
 	// storyCallAfter is how many ordinary jobs the player must pass before the story rings.
-	storyCallAfter = 1
+	storyCallAfter = 3
 	storyTitle     = "A FAVOUR"
 	storyCallLine  = "A VOICE: THREE JOBS DONE. COME TO THE CAFE. ASK FOR THE MAN AT THE COUNTER."
 	storyReward    = 1500
