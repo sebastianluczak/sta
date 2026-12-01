@@ -406,9 +406,17 @@ func (c City) doorOutside(kind InteriorKind) (vec, bool) {
 
 // nearestWarehouseDoor is the front door of the warehouse closest to a point.
 func (c City) nearestWarehouseDoor(from vec) (vec, bool) {
+	return c.nearestDoorOfKind(InteriorWarehouse, from)
+}
+
+// nearestBankDoor is the front door of the bank closest to a point.
+func (c City) nearestBankDoor(from vec) (vec, bool) { return c.nearestDoorOfKind(InteriorBank, from) }
+
+// nearestDoorOfKind is the front door of the building of a kind closest to a point.
+func (c City) nearestDoorOfKind(kind InteriorKind, from vec) (vec, bool) {
 	best, found, bestDistance := vec{}, false, math.Inf(1)
 	for _, in := range c.Interiors {
-		if in.Kind != InteriorWarehouse {
+		if in.Kind != kind {
 			continue
 		}
 		for _, o := range in.Openings {
@@ -467,6 +475,8 @@ func (s *Simulation) Markers() []Marker {
 		if car, ok := s.missionCar(); ok {
 			return []Marker{{X: car.X, Y: car.Y, Kind: MarkerTarget}}
 		}
+	case MissionStory:
+		return s.storyMarkers()
 	}
 	return nil
 }

@@ -169,6 +169,9 @@ func (h *hud) missionCard() {
 		return
 	}
 	timer := formatTimer(m.Left)
+	if m.Kind == drive.MissionStory {
+		timer = "STORY"
+	}
 	reward := fmt.Sprintf("REWARD %s", formatCoins(m.Reward))
 	titleRow := h.width(m.Title, h.clock) + h.gap*2 + h.width(timer, h.clock)
 	inner := max(titleRow, h.width(m.Objective, h.label), h.width(reward, h.label))
@@ -184,7 +187,7 @@ func (h *hud) missionCard() {
 	left, top := x+h.pad, h.margin+h.pad
 	h.text(m.Title, h.clock, left, top, hudBright)
 	timerInk := hudBright
-	if m.Left < 30 {
+	if m.Kind != drive.MissionStory && m.Left < 30 {
 		timerInk = menuPink
 	}
 	h.text(timer, h.clock, left+inner-h.width(timer, h.clock), top, timerInk)

@@ -1,5 +1,7 @@
 package drive
 
+import "math"
+
 // StoryTag marks a person the story is about, so the game can point the player at them by name rather than by
 // role. Ordinary people carry StoryNone.
 type StoryTag int
@@ -75,6 +77,9 @@ var storyDialogue = map[string]DialogueNode{
 	"beach": {
 		Speaker: "SALT",
 		Line:    "THE BANK ON THE SQUARE. AFTER DARK. THE VAULT IS YOURS. BRING THE TAKE BACK TO THE CAFE.",
+		Options: []DialogueOption{
+			{Text: "I'LL DO IT.", Next: "", Accept: true},
+		},
 	},
 	"again": {
 		Speaker: "THE MAN IN THE CAFE",
@@ -202,9 +207,21 @@ func (s *Simulation) storySaid(who StoryTag) bool {
 	if !who.valid() {
 		return false
 	}
+	// The last step: hand the take to the cafe contact, which finishes the story.
+	if who == StoryCafeContact && s.mission != nil && s.mission.Kind == MissionStory && s.story.stage == storyStageDeliver {
+		if len(s.loot) == 0 {
+			s.say(s.walker.X, s.walker.Y, "COME BACK WITH THE TAKE", true)
+			return true
+		}
+		s.endMission(true, "")
+		return true
+	}
 	node := "offer"
 	switch {
 	case who == StoryBeachContact:
+		if s.mission == nil || s.mission.Kind != MissionStory || s.story.stage != storyStageBeach {
+			return false
+		}
 		node = "beach"
 	case s.mission == nil || s.mission.Kind != MissionStory:
 		return false
@@ -215,6 +232,20 @@ func (s *Simulation) storySaid(who StoryTag) bool {
 	}
 	s.story.dialogue = &dialogueState{node: node}
 	return true
+}
+
+// storyPedNearby returns the index of a story pedestrian the player is close enough to talk to, or -1.
+func (s *Simulation) storyPedNearby() int {
+	best, nearest := -1, talkReach
+	for i, p := range s.peds {
+		if p.StoryTag == StoryNone {
+			continue
+		}
+		if d := math.Hypot(p.X-s.walker.X, p.Y-s.walker.Y); d <= nearest {
+			best, nearest = i, d
+		}
+	}
+	return best
 }
 
 // findCafeContact returns the interior of a cafe with a patron to be the story's contact, or -1 if there is none.
@@ -240,6 +271,26 @@ func (s *Simulation) findBeachContact() int {
 		}
 	}
 	return -1
+}
+
+// storyMarkers points the player at whoever or wherever the current step is about.
+func (s *Simulation) storyMarkers() []Marker {
+	switch s.story.stage {
+	case storyStageCafe, storyStageDeliver:
+		if x, y, ok := s.storyContactPos(); ok {
+			return []Marker{{X: x, Y: y, Kind: MarkerTarget}}
+		}
+	case storyStageBeach:
+		if x, y, ok := s.storyBeachPos(); ok {
+			return []Marker{{X: x, Y: y, Kind: MarkerTarget}}
+		}
+	case storyStageBank:
+		px, py := s.playerPos()
+		if p, ok := s.city.nearestBankDoor(vec{px, py}); ok {
+			return []Marker{{X: p.x, Y: p.y, Kind: MarkerGoal}}
+		}
+	}
+	return nil
 }
 
 // storyContactPos is where the cafe contact stands, if the story has one.

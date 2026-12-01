@@ -202,3 +202,134 @@ func TestStoryContactAndBeachPositionsAreFound(t *testing.T) {
 		}
 	}
 }
+
+func TestTalkingToSaltAdvancesToTheBank(t *testing.T) {
+	t.Parallel()
+
+	s := New()
+	s.startStoryMission()
+	s.advanceStory() // cafe -> beach
+	if s.story.beachPed < 0 {
+		t.Skip("the beach has no sunbathers")
+	}
+	// Stand Salt up and put the player beside him.
+	salt := s.peds[s.story.beachPed]
+	salt.Sunbathing = false
+	s.peds[s.story.beachPed] = salt
+	s.standing(salt.X, salt.Y+talkReach-1)
+	act, ok := s.Interaction()
+	if !ok || act.Kind != InteractTalk || !act.Ped {
+		t.Fatalf("interaction %+v by Salt, want to talk to a pedestrian", act)
+	}
+	s.Step(Input{Use: true})
+	node, open := s.Dialogue()
+	if !open || node.Speaker != "SALT" {
+		t.Fatalf("dialogue %+v (open=%v), want Salt", node, open)
+	}
+	// Agreeing to the job advances to the bank.
+	s.ChooseDialogue(0)
+	if s.story.stage != storyStageBank {
+		t.Errorf("stage %d after Salt, want %d", s.story.stage, storyStageBank)
+	}
+}
+
+func TestRobbingTheBankAdvancesToTheDelivery(t *testing.T) {
+	t.Parallel()
+
+	s := New()
+	s.startStoryMission()
+	s.story.stage, s.mission.Stage = storyStageBank, storyStageBank
+	// Find a bank interior with a vault and empty it.
+	banked := false
+	for i, in := range s.city.Interiors {
+		if in.Kind != InteriorBank {
+			continue
+		}
+		for piece, f := range in.Furniture {
+			if f.Kind == FurnitureVault {
+				s.robVault(i, piece)
+				banked = true
+			}
+		}
+	}
+	if !banked {
+		t.Skip("the city has no bank vault")
+	}
+	if s.story.stage != storyStageDeliver {
+		t.Errorf("stage %d after the vault, want %d", s.story.stage, storyStageDeliver)
+	}
+	if len(s.loot) == 0 {
+		t.Error("the vault job left nothing to deliver")
+	}
+}
+
+func TestDeliveringTheLootPassesTheStory(t *testing.T) {
+	t.Parallel()
+
+	s := New()
+	s.startStoryMission()
+	s.story.stage, s.mission.Stage = storyStageDeliver, storyStageDeliver
+	s.loot = []Loot{LootArt}
+	coins := s.Coins()
+	// Talk to the cafe contact.
+	x, y, ok := s.storyContactPos()
+	if !ok {
+		t.Skip("the city has no cafe contact")
+	}
+	s.standing(x, y+talkReach-1)
+	s.Step(Input{Use: true})
+	if _, active := s.Mission(); active {
+		t.Fatal("the story is still on after the take was delivered")
+	}
+	if s.Coins() != coins+storyReward {
+		t.Errorf("wallet %d, want %d: the story reward", s.Coins(), coins+storyReward)
+	}
+	if s.MissionsPassed() != 1 {
+		t.Errorf("passed %d, want one", s.MissionsPassed())
+	}
+}
+
+func TestDeliveringEmptyHandedSaysSo(t *testing.T) {
+	t.Parallel()
+
+	s := New()
+	s.startStoryMission()
+	s.story.stage, s.mission.Stage = storyStageDeliver, storyStageDeliver
+	x, y, ok := s.storyContactPos()
+	if !ok {
+		t.Skip("the city has no cafe contact")
+	}
+	s.standing(x, y+talkReach-1)
+	s.Step(Input{Use: true})
+	if _, active := s.Mission(); !active {
+		t.Fatal("the story ended without the take")
+	}
+}
+
+func TestStoryMarkersPointAtEachStage(t *testing.T) {
+	t.Parallel()
+
+	s := New()
+	s.startStoryMission()
+
+	// Cafe stage: the contact.
+	if s.story.contact >= 0 {
+		if got := s.storyMarkers(); len(got) != 1 || got[0].Kind != MarkerTarget {
+			t.Errorf("cafe markers %+v, want the contact", got)
+		}
+	}
+
+	// Beach stage: Salt.
+	s.story.stage = storyStageBeach
+	if s.story.beachPed >= 0 {
+		if got := s.storyMarkers(); len(got) != 1 || got[0].Kind != MarkerTarget {
+			t.Errorf("beach markers %+v, want Salt", got)
+		}
+	}
+
+	// Bank stage: the nearest bank door.
+	s.story.stage = storyStageBank
+	if got := s.storyMarkers(); len(got) != 1 || got[0].Kind != MarkerGoal {
+		t.Errorf("bank markers %+v, want a goal", got)
+	}
+}

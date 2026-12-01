@@ -883,6 +883,7 @@ type Interaction struct {
 	Goods Goods    // For InteractShelf: what is on the shelf.
 	Price int      // For InteractShelf and InteractLoot: what it costs, or what the fence pays; for InteractSell the total.
 	Who   int      // For InteractTalk: the index in Occupants.
+	Ped   bool     // For InteractTalk: the person is a pedestrian on the street, not an occupant.
 	Where int      // For InteractShelf and InteractLoot: the index in the interior's Furniture.
 	Loot  Loot     // For InteractLoot: what is on the pallet.
 }
@@ -901,6 +902,10 @@ func (s *Simulation) Interaction() (Interaction, bool) {
 	}
 	index, ok := s.Inside()
 	if !ok {
+		// Out on the street, the only person worth talking to is one the story is about.
+		if i := s.storyPedNearby(); i >= 0 {
+			return Interaction{Kind: InteractTalk, Who: i, Ped: true}, true
+		}
 		return Interaction{}, false
 	}
 	if kind, ok := s.ShopNearby(); ok {
@@ -969,6 +974,13 @@ func (s *Simulation) interact(act Interaction) {
 		o := s.crowds[index][act.Who]
 		s.sellLoot(o.X, o.Y)
 	case InteractTalk:
+		if act.Ped {
+			if act.Who >= 0 && act.Who < len(s.peds) && s.peds[act.Who].StoryTag != StoryNone && s.storySaid(s.peds[act.Who].StoryTag) {
+				s.peds[act.Who].Heading = math.Atan2(s.walker.Y-s.peds[act.Who].Y, s.walker.X-s.peds[act.Who].X)
+				s.talks++
+			}
+			return
+		}
 		crowd := s.crowds[index]
 		if act.Who >= len(crowd) {
 			return
