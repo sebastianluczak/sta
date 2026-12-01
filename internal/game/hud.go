@@ -165,7 +165,8 @@ func (g *Game) drawHUD(screen *ebiten.Image, sky skyState) {
 	h.repairCard()
 	h.arrestCard()
 	mapBottom := h.minimapCard()
-	walletBottom := h.walletCard(mapBottom)
+	districtBottom := h.districtCard(mapBottom)
+	walletBottom := h.walletCard(districtBottom)
 	h.struckCard(walletBottom)
 	h.speedCard()
 	h.prompt()
@@ -266,6 +267,66 @@ func (h *hud) minimapCard() float64 {
 	}
 	h.text("N", h.label, x0+cardW/2-h.label/2, y0+border+2*float64(h.u)+h.label*0.3, fade(hudBright, 0.65))
 	return y0 + cardH
+}
+
+// districtCard names the part of the city the player is in, and the street if it is one of the named ones. The
+// street and the district go on their own rows, so the card stays the width of the minimap above it. It returns
+// the card's bottom edge.
+func (h *hud) districtCard(top float64) float64 {
+	view := h.g.sim.Viewpoint()
+	street, district, ok := districtLabel(h.g.sim.City(), view.X, view.Y)
+	if !ok {
+		return top
+	}
+	cardW := math.Round(h.h*0.2*minimapViewW/minimapViewH) + float64(4*h.u)
+	rows := 1
+	if street != "" {
+		rows = 2
+	}
+	height := 2*h.pad + float64(rows)*h.label + float64(rows-1)*(h.gap*0.5)
+	x := h.w - h.margin - cardW
+	y := top + h.gap*0.6
+	accent := menuTeal
+	if street != "" {
+		accent = menuAmber
+	}
+	h.panel(rect(x, y, cardW, height), accent, 1)
+	inner := cardW - 2*h.pad
+	size := h.fitSize(street, inner)
+	if street != "" {
+		h.centred(street, size, x, cardW, y+h.pad, hudBright)
+		h.centred(district, size, x, cardW, y+h.pad+size+h.gap*0.5, hudDim)
+	} else {
+		h.centred(district, size, x, cardW, y+h.pad, hudBright)
+	}
+	return y + height
+}
+
+// fitSize is the largest text size, at or below the label size, at which the longest line fits a width. The pixel
+// font stays legible a little below its grid, so a long name shrinks rather than widening the card.
+func (h *hud) fitSize(line string, width float64) float64 {
+	size := h.label
+	for size > 6 && h.width(line, size) > width {
+		size--
+	}
+	return size
+}
+
+// centred draws a line centred across a card of a width at x.
+func (h *hud) centred(line string, size, x, cardW, y float64, ink color.Color) {
+	lineW := h.width(line, size)
+	h.text(line, size, x+cardW/2-lineW/2, y, ink)
+}
+
+// districtLabel is what the district card says at a point: the street (empty if it is not a named one) and the
+// district. It reports false off the blocks, where there is nothing to name.
+func districtLabel(city drive.City, x, y float64) (street, district string, ok bool) {
+	d, ok := city.DistrictAt(x, y)
+	if !ok {
+		return "", "", false
+	}
+	street, _ = city.StreetAt(x, y)
+	return street, d.Name, true
 }
 
 // struckCard counts the pedestrians knocked down.

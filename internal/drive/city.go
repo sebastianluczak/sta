@@ -105,20 +105,22 @@ type Link struct {
 
 // City holds fixed geometry. Its slices are read-only after generation.
 type City struct {
-	Bounds    image.Rectangle
-	StreetsX  []int // Vertical street centerlines.
-	StreetsY  []int // Horizontal street centerlines.
-	Blocks    []Block
-	Repair    image.Rectangle   // The pad in the middle of the repair bay, where a stopped car is repaired.
-	Shops     []Shop            // Shops the player can walk into.
-	Interiors []Interior        // Buildings the player can walk inside.
-	Booths    []Booth           // Telephone booths, which ring with missions.
-	Towels    []Towel           // Towels on the beach.
-	Playable  image.Rectangle   // Everything cars and people can reach: the island, its beach and some of the sea.
-	Water     []image.Rectangle // Solid: the car stops at the shore.
-	Bridges   []image.Rectangle // Road decks between the water segments they span.
-	Poles     []Pole
-	Nodes     []Node // Sidewalk graph for pedestrians; water lots have no links.
+	Bounds      image.Rectangle
+	StreetsX    []int // Vertical street centerlines.
+	StreetsY    []int // Horizontal street centerlines.
+	Blocks      []Block
+	Repair      image.Rectangle   // The pad in the middle of the repair bay, where a stopped car is repaired.
+	Shops       []Shop            // Shops the player can walk into.
+	Interiors   []Interior        // Buildings the player can walk inside.
+	Booths      []Booth           // Telephone booths, which ring with missions.
+	Towels      []Towel           // Towels on the beach.
+	Playable    image.Rectangle   // Everything cars and people can reach: the island, its beach and some of the sea.
+	Water       []image.Rectangle // Solid: the car stops at the shore.
+	Bridges     []image.Rectangle // Road decks between the water segments they span.
+	Poles       []Pole
+	Nodes       []Node       // Sidewalk graph for pedestrians; water lots have no links.
+	Districts   []District   // Named parts of the city; every block is in exactly one.
+	StreetNames []StreetName // The named street lines; most streets are unnamed.
 }
 
 func newCity() City {
@@ -161,6 +163,7 @@ func newCity() City {
 	city.addPoles()
 	city.addNodes()
 	city.addBeach()
+	city.addDistricts()
 	return city
 }
 

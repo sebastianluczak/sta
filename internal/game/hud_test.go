@@ -289,3 +289,51 @@ func TestWantedCardIsWideEnoughForEveryCaption(t *testing.T) {
 		t.Errorf("wanted captions %v changed: check the card still fits them", wantedStates)
 	}
 }
+
+func TestDistrictLabelNamesTheDistrict(t *testing.T) {
+	t.Parallel()
+
+	city := drive.New().City()
+	if len(city.Districts) == 0 {
+		t.Fatal("the city has no districts")
+	}
+	bi := city.Districts[0].Blocks[0]
+	mid := city.Blocks[bi].Lot.Min.Add(city.Blocks[bi].Lot.Size().Div(2))
+	_, district, ok := districtLabel(city, float64(mid.X), float64(mid.Y))
+	if !ok || district == "" {
+		t.Fatalf("districtLabel at a block gave district %q, %v", district, ok)
+	}
+	if district != city.Districts[0].Name {
+		t.Errorf("label names district %q, want %q", district, city.Districts[0].Name)
+	}
+}
+
+func TestDistrictLabelIsEmptyOffTheMap(t *testing.T) {
+	t.Parallel()
+
+	if _, _, ok := districtLabel(drive.New().City(), -10000, -10000); ok {
+		t.Error("a point in the sea has a district label")
+	}
+}
+
+func TestDistrictCardFitsLongNames(t *testing.T) {
+	t.Parallel()
+
+	// The longest street and district names the city can produce; each must fit the card, shrinking if need be.
+	longestStreet := "Hollow Lane"
+	longestDistrict := "Kestrel Heights"
+	for _, height := range []int{384, 768, 1152, 1536} {
+		h := testHUD(t, height)
+		cardW := math.Round(h.h*0.2*minimapViewW/minimapViewH) + float64(4*h.u)
+		inner := cardW - 2*h.pad
+		for _, line := range []string{longestStreet, longestDistrict} {
+			size := h.fitSize(line, inner)
+			if w := h.width(line, size); w > inner+1e-9 {
+				t.Errorf("height %d: %q is %v wide at size %v, over the card's %v", height, line, w, size, inner)
+			}
+		}
+		if cardW > h.w-2*h.margin {
+			t.Errorf("height %d: the card is %v wide, wider than the screen allows (%v)", height, cardW, h.w-2*h.margin)
+		}
+	}
+}
