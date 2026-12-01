@@ -53,12 +53,15 @@ func (g *Game) updateDialogue() error {
 		g.dialogue.selection = moved
 	}
 
+	confirm := inpututil.IsKeyJustPressed(ebiten.KeyEnter) || inpututil.IsKeyJustPressed(ebiten.KeyNumpadEnter) ||
+		inpututil.IsKeyJustPressed(ebiten.KeySpace)
 	switch {
 	case inpututil.IsKeyJustPressed(ebiten.KeyEscape):
-		g.mode = screenPlaying
-		g.sound.beep(sfx.UIBack)
-	case len(node.Options) > 0 && (inpututil.IsKeyJustPressed(ebiten.KeyEnter) ||
-		inpututil.IsKeyJustPressed(ebiten.KeyNumpadEnter) || inpututil.IsKeyJustPressed(ebiten.KeySpace)):
+		g.leaveDialogue()
+	case confirm && len(node.Options) == 0:
+		// A node with nothing to say: the only thing to do is leave.
+		g.leaveDialogue()
+	case confirm:
 		g.sound.beep(sfx.UISelect)
 		if !g.sim.ChooseDialogue(g.dialogue.selection) {
 			g.mode = screenPlaying
@@ -67,6 +70,13 @@ func (g *Game) updateDialogue() error {
 	}
 	g.wallet.step(g.sim.Coins())
 	return nil
+}
+
+// leaveDialogue closes the conversation and hands control back to the player.
+func (g *Game) leaveDialogue() {
+	g.sim.CloseDialogue()
+	g.mode = screenPlaying
+	g.sound.beep(sfx.UIBack)
 }
 
 // wrapLines breaks a line into rows that fit a width, on spaces.

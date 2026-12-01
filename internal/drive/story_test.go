@@ -153,6 +153,21 @@ func TestRefusingTheOfferLeavesTheStoryOnTheCafe(t *testing.T) {
 	}
 }
 
+func TestCloseDialogueEndsTheConversation(t *testing.T) {
+	t.Parallel()
+
+	s := New()
+	storyCafe(s)
+	s.story.dialogue = &dialogueState{node: "brief"}
+	if _, open := s.Dialogue(); !open {
+		t.Fatal("the conversation did not open")
+	}
+	s.CloseDialogue()
+	if _, open := s.Dialogue(); open {
+		t.Error("the conversation is still open after CloseDialogue")
+	}
+}
+
 func TestStoryBeachContactIsTagged(t *testing.T) {
 	t.Parallel()
 

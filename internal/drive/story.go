@@ -18,7 +18,7 @@ func (t StoryTag) valid() bool { return t > StoryNone && t < storyTags }
 
 const (
 	// storyCallAfter is how many ordinary jobs the player must pass before the story rings.
-	storyCallAfter = 3
+	storyCallAfter = 1
 	storyTitle     = "A FAVOUR"
 	storyCallLine  = "A VOICE: THREE JOBS DONE. COME TO THE CAFE. ASK FOR THE MAN AT THE COUNTER."
 	storyReward    = 1500
@@ -99,6 +99,9 @@ func (s *Simulation) Dialogue() (DialogueNode, bool) {
 	node, ok := storyDialogue[s.story.dialogue.node]
 	return node, ok
 }
+
+// CloseDialogue ends the conversation, if one is open.
+func (s *Simulation) CloseDialogue() { s.story.dialogue = nil }
 
 // ChooseDialogue picks the option at an index in the open conversation. It reports whether the conversation is
 // still open afterwards, so the game knows whether to keep the dialogue screen up.
