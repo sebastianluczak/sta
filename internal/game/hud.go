@@ -573,6 +573,8 @@ func renderMinimap(city drive.City) *image.RGBA {
 	paint(img.Bounds(), minimapSea)
 	paint(toMap(city.Bounds.Inset(-drive.BeachWidth)), minimapSand)
 	paint(toMap(city.Bounds), minimapRoad)
+	// Lots first, then the gang tint, then buildings: the tint colours the ground
+	// of each territory while buildings keep their own colours on top.
 	for _, block := range city.Blocks {
 		if block.Kind == drive.BlockWater {
 			continue
@@ -589,6 +591,12 @@ func renderMinimap(city drive.City) *image.RGBA {
 			lot = minimapGunShop
 		}
 		paint(toMap(block.Lot), lot)
+	}
+	paintGangAreas(img, city, toMap)
+	for _, block := range city.Blocks {
+		if block.Kind == drive.BlockWater {
+			continue
+		}
 		for j, building := range block.Buildings {
 			roof := minimapDowntown
 			if block.Kind == drive.BlockWarehouse {
@@ -626,6 +634,35 @@ func renderMinimap(city drive.City) *image.RGBA {
 		paint(toMap(deck), minimapRoad)
 	}
 	return img
+}
+
+// gangAreaShare is how strongly a gang's colour tints its area on the minimap.
+const gangAreaShare = 0.5
+
+// paintGangAreas tints each gang's territory over the finished map. A block's
+// area reaches to the middle of its roads, so neighbouring gangs meet at the
+// centre of the crossing and the whole region reads as one crew's turf.
+func paintGangAreas(img *image.RGBA, city drive.City, toMap func(image.Rectangle) image.Rectangle) {
+	for _, area := range city.GangAreas() {
+		tint := color.RGBA{R: area.Color[0], G: area.Color[1], B: area.Color[2], A: 255}
+		blendRect(img, toMap(area.Rect), tint, gangAreaShare)
+	}
+}
+
+// blendRect mixes a colour into a rectangle of the image, toward the tint.
+func blendRect(img *image.RGBA, r image.Rectangle, tint color.RGBA, share float64) {
+	r = r.Intersect(img.Bounds())
+	for y := r.Min.Y; y < r.Max.Y; y++ {
+		for x := r.Min.X; x < r.Max.X; x++ {
+			old := img.RGBAAt(x, y)
+			img.SetRGBA(x, y, color.RGBA{
+				R: uint8(float64(old.R)*(1-share) + float64(tint.R)*share + 0.5),
+				G: uint8(float64(old.G)*(1-share) + float64(tint.G)*share + 0.5),
+				B: uint8(float64(old.B)*(1-share) + float64(tint.B)*share + 0.5),
+				A: 255,
+			})
+		}
+	}
 }
 
 // footCard shows the player on foot: their health, and the weapon they hold with its ammunition.
