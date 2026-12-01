@@ -4,7 +4,6 @@ import (
 	"image"
 	"image/color"
 	"math"
-	"strings"
 	"testing"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -300,12 +299,12 @@ func TestDistrictLabelNamesTheDistrict(t *testing.T) {
 	}
 	bi := city.Districts[0].Blocks[0]
 	mid := city.Blocks[bi].Lot.Min.Add(city.Blocks[bi].Lot.Size().Div(2))
-	name, _, ok := districtLabel(city, float64(mid.X), float64(mid.Y))
-	if !ok || name == "" {
-		t.Fatalf("districtLabel at a block gave %q, %v", name, ok)
+	_, district, ok := districtLabel(city, float64(mid.X), float64(mid.Y))
+	if !ok || district == "" {
+		t.Fatalf("districtLabel at a block gave district %q, %v", district, ok)
 	}
-	if !strings.Contains(name, city.Districts[0].Name) {
-		t.Errorf("label %q does not name the district %q", name, city.Districts[0].Name)
+	if district != city.Districts[0].Name {
+		t.Errorf("label names district %q, want %q", district, city.Districts[0].Name)
 	}
 }
 
@@ -320,28 +319,21 @@ func TestDistrictLabelIsEmptyOffTheMap(t *testing.T) {
 func TestDistrictCardFitsLongNames(t *testing.T) {
 	t.Parallel()
 
+	// The longest street and district names the city can produce; each must fit the card, shrinking if need be.
+	longestStreet := "Hollow Lane"
+	longestDistrict := "Kestrel Heights"
 	for _, height := range []int{384, 768, 1152, 1536} {
 		h := testHUD(t, height)
-		// The longest label the city can produce, at the smallest width the card may take.
-		longest := "Hollow Lane  ·  Kestrel Heights"
-		minW := math.Round(h.h*0.2*minimapViewW/minimapViewH) + float64(4*h.u)
-		lines := h.wrapLabel(longest, minW-2*h.pad)
-		if len(lines) == 0 {
-			t.Fatalf("height %d: the label wrapped to nothing", height)
+		cardW := math.Round(h.h*0.2*minimapViewW/minimapViewH) + float64(4*h.u)
+		inner := cardW - 2*h.pad
+		for _, line := range []string{longestStreet, longestDistrict} {
+			size := h.fitSize(line, inner)
+			if w := h.width(line, size); w > inner+1e-9 {
+				t.Errorf("height %d: %q is %v wide at size %v, over the card's %v", height, line, w, size, inner)
+			}
 		}
-		inner := minW
-		for _, line := range lines {
-			inner = max(inner, h.width(line, h.label))
-		}
-		cardW := inner + 2*h.pad
 		if cardW > h.w-2*h.margin {
 			t.Errorf("height %d: the card is %v wide, wider than the screen allows (%v)", height, cardW, h.w-2*h.margin)
-		}
-		// Every row must fit the card.
-		for _, line := range lines {
-			if w := h.width(line, h.label); w > inner+1e-9 {
-				t.Errorf("height %d: row %q is %v wide, over the card's %v", height, line, w, inner)
-			}
 		}
 	}
 }
