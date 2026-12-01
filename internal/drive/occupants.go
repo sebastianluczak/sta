@@ -47,15 +47,16 @@ const (
 // Occupant is a person inside a building. Heading is in radians and Stride is how far they have walked, for animating
 // their steps.
 type Occupant struct {
-	Role    Role
-	Uniform Uniform
-	Look    int // Outfit from the crowd's, 0 to PedLooks-1, for those without a uniform.
-	Seated  bool
-	Mood    Mood
-	X, Y    float64
-	Heading float64
-	Stride  float64
-	Weapon  Weapon // The weapon carried by a guard.
+	Role     Role
+	Uniform  Uniform
+	Look     int // Outfit from the crowd's, 0 to PedLooks-1, for those without a uniform.
+	Seated   bool
+	Mood     Mood
+	StoryTag StoryTag // Set for someone the story is about; StoryNone for everyone else.
+	X, Y     float64
+	Heading  float64
+	Stride   float64
+	Weapon   Weapon // The weapon carried by a guard.
 
 	path  []image.Point
 	pause float64
@@ -544,8 +545,9 @@ func (in Interior) patrolPoints(front image.Point, rng *rand.Rand) []image.Point
 	return chosen
 }
 
-// postGuards sets the patrol and puts the four guards of the day shift on it, away from the front door. Two of them
-// stay on through the night. It reports false if the room has no room to patrol.
+// postGuards sets the patrol and puts the guards of the day shift on it, away from the front door. A warehouse has
+// four by day and two overnight; a bank has a single guard, on day and night. It reports false if the room has no room
+// to patrol.
 func (in *Interior) postGuards(front image.Point, rng *rand.Rand) bool {
 	in.Patrol = in.patrolPoints(front, rng)
 	if len(in.Patrol) < 4 {
@@ -557,19 +559,20 @@ func (in *Interior) postGuards(front image.Point, rng *rand.Rand) bool {
 			starts = append(starts, in.Patrol[i])
 		}
 	}
-	if len(starts) < dayGuards {
+	day, night := dayGuards, nightGuards
+	weapon := WeaponPistol
+	if in.Kind == InteriorBank {
+		day, night, weapon = bankGuards, bankGuards, WeaponSMG
+	}
+	if len(starts) < day {
 		return false
 	}
-	for i, at := range starts[:dayGuards] {
-		weapon := WeaponPistol
-		if in.Kind == InteriorBank {
-			weapon = WeaponSMG
-		}
+	for i, at := range starts[:day] {
 		in.Occupants = append(in.Occupants, Occupant{
 			Role: RoleGuard, Uniform: UniformGuard, Look: rng.IntN(PedLooks),
 			Weapon: weapon,
 			X:      float64(at.X) + 0.5, Y: float64(at.Y) + 0.5, Heading: rng.Float64() * 2 * math.Pi,
-			health: guardHealth, night: i < nightGuards, pause: 2 * rng.Float64(),
+			health: guardHealth, night: i < night, pause: 2 * rng.Float64(),
 		})
 	}
 	return true
@@ -882,6 +885,7 @@ type Interaction struct {
 	Goods Goods    // For InteractShelf: what is on the shelf.
 	Price int      // For InteractShelf and InteractLoot: what it costs, or what the fence pays; for InteractSell the total.
 	Who   int      // For InteractTalk: the index in Occupants.
+	Ped   bool     // For InteractTalk: the person is a pedestrian on the street, not an occupant.
 	Where int      // For InteractShelf and InteractLoot: the index in the interior's Furniture.
 	Loot  Loot     // For InteractLoot: what is on the pallet.
 }
@@ -900,6 +904,10 @@ func (s *Simulation) Interaction() (Interaction, bool) {
 	}
 	index, ok := s.Inside()
 	if !ok {
+		// Out on the street, the only person worth talking to is one the story is about.
+		if i := s.storyPedNearby(); i >= 0 {
+			return Interaction{Kind: InteractTalk, Who: i, Ped: true}, true
+		}
 		return Interaction{}, false
 	}
 	if kind, ok := s.ShopNearby(); ok {
@@ -918,8 +926,15 @@ func (s *Simulation) Interaction() (Interaction, bool) {
 			return Interaction{Kind: InteractSell, Price: s.CarriedValue(), Who: i}, true
 		}
 		talkable := o.Role != RoleGuard && (o.Role != RoleKeeper || o.Mood != MoodCalm || in.Kind == InteriorFence)
-		if talkable && d <= reach && d < nearest {
-			best, nearest = Interaction{Kind: InteractTalk, Who: i}, d
+		if talkable && d <= reach {
+			// Someone the story is about is always the one you mean, even if another is a step nearer.
+			rank := d
+			if o.StoryTag != StoryNone {
+				rank = 0
+			}
+			if rank < nearest {
+				best, nearest = Interaction{Kind: InteractTalk, Who: i}, rank
+			}
 		}
 	}
 	for i, f := range in.Furniture {
@@ -961,12 +976,23 @@ func (s *Simulation) interact(act Interaction) {
 		o := s.crowds[index][act.Who]
 		s.sellLoot(o.X, o.Y)
 	case InteractTalk:
+		if act.Ped {
+			if act.Who >= 0 && act.Who < len(s.peds) && s.peds[act.Who].StoryTag != StoryNone && s.storySaid(s.peds[act.Who].StoryTag) {
+				s.peds[act.Who].Heading = math.Atan2(s.walker.Y-s.peds[act.Who].Y, s.walker.X-s.peds[act.Who].X)
+				s.talks++
+			}
+			return
+		}
 		crowd := s.crowds[index]
 		if act.Who >= len(crowd) {
 			return
 		}
 		o := &crowd[act.Who]
 		o.Heading = math.Atan2(s.walker.Y-o.Y, s.walker.X-o.X)
+		if o.StoryTag != StoryNone && s.storySaid(o.StoryTag) {
+			s.talks++
+			return
+		}
 		s.say(o.X, o.Y, s.lineFor(*o, s.city.Interiors[index].Kind), false)
 		s.talks++
 	}

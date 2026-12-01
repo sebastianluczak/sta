@@ -114,15 +114,22 @@ func (s *Simulation) robVault(interior, piece int) {
 	s.earned += bankPayout
 	s.payouts = append(s.payouts, Payout{Kind: PayoutBank, Amount: bankPayout, Multiplier: 1, X: s.walker.X, Y: s.walker.Y})
 	s.commit(CrimeBankRobbery)
-	s.alarms[interior].raised = true
-	for i := range s.crowds[interior] {
-		guard := &s.crowds[interior][i]
-		if guard.Role == RoleGuard && guard.Mood != MoodDown {
-			s.raiseGuards(s.crowds[interior], guard, s.alarms[interior], false)
-			break
+	if state := s.alarms[interior]; state != nil {
+		state.raised = true
+		for i := range s.crowds[interior] {
+			guard := &s.crowds[interior][i]
+			if guard.Role == RoleGuard && guard.Mood != MoodDown {
+				s.raiseGuards(s.crowds[interior], guard, state, false)
+				break
+			}
 		}
 	}
 	s.say(s.walker.X, s.walker.Y, "VAULT EMPTIED", false)
+	// The story's bank job wants the take carried back to the cafe, not just the coins.
+	if m := s.mission; m != nil && m.Kind == MissionStory && m.Stage == storyStageBank {
+		s.loot = append(s.loot, LootArt, LootWatches)
+		s.advanceStory()
+	}
 }
 
 // sellLoot hands everything over to the fence and takes the money. The combo does not apply: the fence pays what the

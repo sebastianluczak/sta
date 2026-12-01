@@ -46,6 +46,8 @@ type Pedestrian struct {
 	Target bool
 	// Escort is a witness waiting by the street for a lift, safe from traffic and gunfire until they are picked up.
 	Escort bool
+	// StoryTag is set for someone the story is about, so the game can point the player at them.
+	StoryTag StoryTag
 
 	speed    float64
 	from, to int     // Sidewalk graph nodes the pedestrian is walking between.

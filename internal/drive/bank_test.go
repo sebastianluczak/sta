@@ -52,7 +52,7 @@ func TestBanksHaveReachableVaultsAndArmedShifts(t *testing.T) {
 			}
 		}
 		guards := guardsIn(in.Occupants)
-		if len(guards) != dayGuards {
+		if len(guards) != bankGuards {
 			t.Fatalf("bank %v has %d guards", in.Building, len(guards))
 		}
 		for _, guard := range guards {
@@ -65,19 +65,24 @@ func TestBanksHaveReachableVaultsAndArmedShifts(t *testing.T) {
 		t.Fatalf("found %d banks, want %d", found, len(banks))
 	}
 
-	index, _ := enterBank(t, s)
-	if len(guardsIn(s.Occupants(index))) != dayGuards {
+	index, in := enterBank(t, s)
+	if len(guardsIn(s.Occupants(index))) != bankGuards {
 		t.Fatal("wrong day shift")
 	}
+	// Put the day shift's guard down: a bank's only guard is on day and night, a warehouse's day guards are not.
 	for i := range s.crowds[index] {
-		if !s.crowds[index][i].night {
-			s.crowds[index][i].Mood = MoodDown
+		guard := &s.crowds[index][i]
+		if guard.Role != RoleGuard {
+			continue
+		}
+		if in.Kind == InteriorBank || !guard.night {
+			guard.Mood = MoodDown
 			break
 		}
 	}
 	s.SetDaytime(false)
 	s.ensureCrowd()
-	if got := len(guardsIn(s.Occupants(index))); got != nightGuards {
+	if got := len(guardsIn(s.Occupants(index))); got != bankGuards {
 		t.Fatalf("night shift has %d guards", got)
 	}
 	s.SetDaytime(true)
@@ -88,7 +93,7 @@ func TestBanksHaveReachableVaultsAndArmedShifts(t *testing.T) {
 			down++
 		}
 	}
-	if len(guardsIn(s.Occupants(index))) != dayGuards || down != 1 {
+	if len(guardsIn(s.Occupants(index))) != bankGuards || down != 1 {
 		t.Fatal("day shift did not return with its previous state")
 	}
 	s.SetDaytime(false)
@@ -96,18 +101,18 @@ func TestBanksHaveReachableVaultsAndArmedShifts(t *testing.T) {
 	s.Reset()
 	s.SetDaytime(true)
 	index, _ = enterBank(t, s)
-	if got := len(guardsIn(s.Occupants(index))); got != dayGuards {
+	if got := len(guardsIn(s.Occupants(index))); got != bankGuards {
 		t.Fatalf("after reset, day shift has %d guards", got)
 	}
 	s.Reset()
 	s.SetDaytime(false)
 	index, _ = enterBank(t, s)
-	if got := len(guardsIn(s.Occupants(index))); got != nightGuards {
+	if got := len(guardsIn(s.Occupants(index))); got != bankGuards {
 		t.Fatalf("entering at night found %d guards", got)
 	}
 	s.SetDaytime(true)
 	s.ensureCrowd()
-	if got := len(guardsIn(s.Occupants(index))); got != dayGuards {
+	if got := len(guardsIn(s.Occupants(index))); got != bankGuards {
 		t.Fatalf("day shift after entering at night has %d guards", got)
 	}
 }
@@ -158,7 +163,7 @@ func TestBankVaultPaysOnceAndRestocks(t *testing.T) {
 	}
 	s.leftAt[index] = s.clock - warehouseRestock - 1
 	s.ensureCrowd()
-	if s.Looted(index, piece) || len(guardsIn(s.Occupants(index))) != dayGuards {
+	if s.Looted(index, piece) || len(guardsIn(s.Occupants(index))) != bankGuards {
 		t.Fatal("bank did not restock and replace its guards")
 	}
 }
